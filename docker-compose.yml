@@ -25,6 +25,10 @@ services:
     volumes:
       - web-uploads:/app/uploads
       - web-output:/app/output
+      # .cache/face-models: modelos InsightFace (~280MB) descargados una vez;
+      # sin volumen se pierden en cada recreate y el detector de rostros
+      # (upload de fotos de personas) queda en 503 FACE_DETECTOR_UNAVAILABLE.
+      - web-cache:/app/.cache
     networks:
       - default
       - edge
@@ -43,3 +47,4 @@ networks:
 volumes:
   web-uploads:
   web-output:
+  web-cache:
