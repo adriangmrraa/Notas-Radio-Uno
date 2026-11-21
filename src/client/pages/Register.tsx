@@ -11,7 +11,7 @@ export function Register() {
     organizationName: '',
   });
   const [error, setError] = useState('');
-  const [success, setSuccess] = useState(false);
+  const [successMessage, setSuccessMessage] = useState('');
   const [loading, setLoading] = useState(false);
   const { register } = useAuth();
   const navigate = useNavigate();
@@ -21,8 +21,8 @@ export function Register() {
     setError('');
     setLoading(true);
     try {
-      await register(formData);
-      setSuccess(true);
+      const result = await register(formData);
+      setSuccessMessage(result?.message ?? 'Cuenta creada.');
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Error al registrarse');
     } finally {
@@ -30,7 +30,7 @@ export function Register() {
     }
   };
 
-  if (success) {
+  if (successMessage) {
     return (
       <div className="min-h-screen bg-void flex items-center justify-center px-4 relative overflow-hidden">
         <div className="glow-orb glow-orb-cyan w-[500px] h-[500px] top-1/4 left-1/3 opacity-[0.08]" />
@@ -41,7 +41,7 @@ export function Register() {
             </div>
             <h2 className="text-2xl font-bold mb-2">Cuenta creada</h2>
             <p className="text-white/40 mb-8">
-              Revisa tu email <span className="text-white font-medium">{formData.email}</span> para verificar tu cuenta.
+              {successMessage}
             </p>
             <button
               onClick={() => navigate('/login')}
