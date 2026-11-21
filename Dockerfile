@@ -9,7 +9,7 @@ COPY package*.json ./
 COPY tsconfig*.json ./
 COPY drizzle.config.ts ./
 
-RUN npm ci
+RUN npm ci --ignore-scripts
 
 COPY src/ src/
 COPY index.html ./
@@ -44,7 +44,7 @@ WORKDIR /app
 
 # Production deps only
 COPY package*.json ./
-RUN npm ci --omit=dev
+RUN npm ci --omit=dev --ignore-scripts
 
 # Compiled output from builder
 COPY --from=builder /app/dist/ dist/
@@ -54,6 +54,7 @@ COPY --from=builder /app/drizzle/ drizzle/
 
 # Static assets
 COPY public/ public/
+COPY fonts/ fonts/
 
 RUN mkdir -p output uploads
 
