@@ -400,7 +400,9 @@ function makeIngester(routes: FakeRoutes, opts: { env?: NodeJS.ProcessEnv } = {}
     return { ingester, calls, emitted, sleeps, ctx };
 }
 
-async function waitFor(cond: () => boolean, tries = 50): Promise<void> {
+async function waitFor(cond: () => boolean, tries = 400): Promise<void> {
+    // 400 × 5ms = 2s de presupuesto: el poll loop es async y bajo la carga
+    // del suite completo (60 archivos en paralelo) 250ms llegó a expirar.
     for (let i = 0; i < tries && !cond(); i++) {
         await new Promise((r) => setTimeout(r, 5));
     }
