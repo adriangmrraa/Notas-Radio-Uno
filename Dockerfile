@@ -16,6 +16,9 @@ COPY index.html ./
 COPY vite.config.ts ./
 COPY postcss.config.js ./
 COPY public/ public/
+# Migraciones existentes: generate agrega solo el diff contra el journal,
+# así la imagen conserva el set curado (incluye CREATE EXTENSION vector).
+COPY drizzle/ drizzle/
 
 # Build client + server
 RUN npm run build:client && npm run build:server
