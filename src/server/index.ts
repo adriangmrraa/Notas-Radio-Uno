@@ -68,6 +68,7 @@ import { initNotificationService } from "./services/notificationService.js";
 import { initLiveAlertsService } from "./services/liveAlertsService.js";
 import { initTransmissionService } from "./services/transmissionService.js";
 import { initLiveAnalysisRunner } from "./services/liveAnalysisRunner.js";
+import { chatIngestionService } from "./services/chatIngestionService.js";
 import { registerTransmissionSocketHandlers } from "./services/transmissionSocketService.js";
 import { disconnectDb } from "./db/index.js";
 import { registerAllFonts } from "./services/fontService.js";
@@ -361,6 +362,12 @@ registerClipRoutes(app);
 // ---------------------------------------------------------------------------
 async function gracefulShutdown(): Promise<void> {
   log.info("[Server] Cerrando servidor...");
+
+  // F1.1: detener la ingesta de chat en vivo — flushea la ventana abierta
+  // de stats antes de cerrar la DB. Best-effort, nunca bloquea el cierre.
+  await chatIngestionService.stopAll().catch((err) => {
+    log.error("[Server] Error deteniendo chat ingestion", { err });
+  });
 
   await disconnectDb();
 

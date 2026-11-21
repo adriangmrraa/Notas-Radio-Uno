@@ -81,6 +81,10 @@ import { canTransition } from '../lib/transmissionStateMachine.js';
 import { log } from '../lib/logger.js';
 import { notify } from './notificationService.js';
 import {
+  chatIngestionService,
+  type StartChatInput,
+} from './chatIngestionService.js';
+import {
   transitionTransmission,
   type TransitionOptions,
   type TransitionRunner,
@@ -152,6 +156,18 @@ export interface SegmentFinalizedInfo {
 export type SegmentFinalizedHook = (info: SegmentFinalizedInfo) => unknown;
 
 let segmentFinalizedHook: SegmentFinalizedHook | null = null;
+
+/**
+ * F1.1 — ciclo de vida de la ingesta de chat en vivo. El recorder la invoca
+ * fire-and-forget: `start` cuando la corrida pasa a `live` (post-transición,
+ * antes del primer spawn) y `stop` dentro de `finalize` — cubre todos los
+ * caminos (scheduler, resume PI-04, disparo manual) porque todos pasan por
+ * `startRecording`. La implementación real es `chatIngestionService`.
+ */
+export interface ChatIngestionLifecycle {
+  startForTransmission(input: StartChatInput): unknown;
+  stopForTransmission(tenantId: string, transmissionId: string): unknown;
+}
 
 /**
  * Registra (o limpia con `null`) el hook que se dispara cuando un segmento
@@ -463,6 +479,12 @@ export interface RecorderDeps {
    * `transmissions.status` no van por el store: van por acá.
    */
   transitionRun?: TransitionRunner;
+  /**
+   * F1.1 — ingesta de chat en vivo. Default: `chatIngestionService`
+   * (fire-and-forget, nunca bloquea la captura). `null` la desactiva —
+   * útil en tests que no quieren el servicio real.
+   */
+  chatIngestion?: ChatIngestionLifecycle | null;
 }
 
 // ─── Funciones puras (exportadas para tests) ────────────────────────────────
@@ -609,6 +631,10 @@ export async function startRecording(
     deps.transitionRun ??
     ((o: TransitionOptions) =>
       transitionTransmission(o, { now: () => new Date(now()) }));
+  // F1.1: ciclo de vida del chat en vivo — `undefined` = servicio real,
+  // `null` = desactivado (tests).
+  const chatLifecycle: ChatIngestionLifecycle | null =
+    deps.chatIngestion === undefined ? chatIngestionService : deps.chatIngestion;
 
   const { tenantId, transmissionId } = opts;
   const segmentSeconds = opts.segmentSeconds ?? 60;
@@ -717,6 +743,27 @@ export async function startRecording(
   // PI-02: logger derivado con trazabilidad — TODA línea del recorder lleva
   // tenantId/transmissionId/recordingId sin repetir los campos por call-site.
   const rlog = log.child({ tenantId, transmissionId, recordingId });
+
+  // F1.1 — ingesta de chat en vivo: arranca junto con la captura (la corrida
+  // ya pasó a `live`), fire-and-forget — un fallo del ingester se loguea y
+  // la grabación sigue igual.
+  if (chatLifecycle) {
+    try {
+      void Promise.resolve(
+        chatLifecycle.startForTransmission({
+          tenantId,
+          transmissionId,
+          streamUrl: opts.streamUrl,
+          resolvedStreamUrl: resolved.url,
+          startedAt: new Date(startedAtMs),
+        }),
+      ).catch((err) =>
+        rlog.error('[recorder] chat ingestion start falló', { err }),
+      );
+    } catch (err) {
+      rlog.error('[recorder] chat ingestion start falló', { err });
+    }
+  }
 
   // ── Estado interno ──
   let proc: RecorderProcess | null = null;
@@ -1043,6 +1090,22 @@ export async function startRecording(
     clearInterval(watcher);
     clearInterval(heartbeat);
     if (capTimer) clearTimeout(capTimer);
+
+    // F1.1 — la ingesta de chat se detiene junto con la captura (el stop
+    // flushea la ventana abierta de stats). Fire-and-forget: nunca demora
+    // ni rompe el finalize.
+    if (chatLifecycle) {
+      try {
+        void Promise.resolve(
+          chatLifecycle.stopForTransmission(tenantId, transmissionId),
+        ).catch((err) =>
+          rlog.error('[recorder] chat ingestion stop falló', { err }),
+        );
+      } catch (err) {
+        rlog.error('[recorder] chat ingestion stop falló', { err });
+      }
+    }
+
     await pollSegmentsAllowFinished();
 
     // Cerrar el último segmento: endMs = duración real (ffprobe) o wall-clock.
