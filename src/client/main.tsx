@@ -34,6 +34,7 @@ import { AdminTenantDetail } from './pages/admin/AdminTenantDetail';
 import { AdminPlans } from './pages/admin/AdminPlans';
 import { AdminJobs } from './pages/admin/AdminJobs';
 import { AdminCosts } from './pages/admin/AdminCosts';
+import '@fontsource-variable/geist';
 import './index.css';
 import './App.css';
 
