@@ -46,6 +46,7 @@ import {
   type FeatureOptions,
   type SpikeOptions,
 } from './chatSpikeService.js';
+import { createYoutubeChatIngester } from './youtubeChatIngester.js';
 
 // ─── Tipos públicos ─────────────────────────────────────────────────────────
 
@@ -292,7 +293,7 @@ export function createDrizzleChatStore(executor: Database = db): ChatIngestionSt
  * F1.2 registra YouTube; F1.3 Twitch; Kick queda sin chat planeado por ahora.
  */
 export const CHAT_INGESTERS: Record<StreamSourceKind, ChatIngesterFactory | null> = {
-  youtube: null, // F1.2
+  youtube: createYoutubeChatIngester, // F1.2 — innertube + fallback Data API
   twitch: null, // F1.3
   kick: null,
   hls: null, // stream directo: no hay chat que ingerir
