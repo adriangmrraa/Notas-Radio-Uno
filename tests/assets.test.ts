@@ -365,6 +365,7 @@ describe('syncAssets', () => {
             note: 0,
             flyer: 0,
             post: 0,
+            image: 0,
         });
 
         const assets = await listAssets({ tenantId: T_A }, { store });
@@ -836,6 +837,7 @@ describe('API /api/assets', () => {
             note: 1,
             flyer: 2,
             post: 0,
+            image: 0,
         });
         // Segunda corrida: mismos counts, sin duplicar.
         const res2 = await postJson('/api/assets/sync', {}, T_A);

@@ -55,12 +55,22 @@ import { AppError } from '../lib/errors.js';
 // Tipos del dominio
 // ---------------------------------------------------------------------------
 
-/** Kinds del ledger. 'post' existe en el modelo aunque ningún producer lo emite todavía. */
-export const ASSET_KINDS = ['clip', 'note', 'flyer', 'post'] as const;
+/**
+ * Kinds del ledger. 'post' existe en el modelo aunque ningún producer lo
+ * emite todavía. 'image' (F3.1) lo registra `imageSourceResolver` para
+ * trazabilidad de las imágenes que produce (web/IA/placeholder/persona) —
+ * nacen en 'draft' y sólo vuelven a usarse como fuente si se aprueban.
+ */
+export const ASSET_KINDS = ['clip', 'note', 'flyer', 'post', 'image'] as const;
 export type AssetKind = (typeof ASSET_KINDS)[number];
 
-/** Tablas fuente del ledger — las únicas dos que existen post-PF-09. */
-export const ASSET_SOURCE_TABLES = ['clips', 'publications'] as const;
+/**
+ * Tablas fuente del ledger — clips y publications son las únicas filas
+ * legacy post-PF-09. 'assets' (F3.1) marca artefactos AUTO-PRODUCIDOS sin
+ * fila legacy (la imagen ES el artefacto): su `ref_id` es un uuid
+ * determinista del contenido y el write-through es no-op natural.
+ */
+export const ASSET_SOURCE_TABLES = ['clips', 'publications', 'assets'] as const;
 export type AssetSourceTable = (typeof ASSET_SOURCE_TABLES)[number];
 
 /** Estados editoriales canónicos (el `status` del asset). */
@@ -483,7 +493,7 @@ export function createDrizzleAssetStore(
                             eq(clips.tenantId, tenantId),
                         ),
                     );
-            } else {
+            } else if (sourceTable === 'publications') {
                 await executor
                     .update(publications)
                     .set({ status: legacyStatus })
@@ -494,6 +504,8 @@ export function createDrizzleAssetStore(
                         ),
                     );
             }
+            // 'assets' y cualquier source_table futura sin fila legacy:
+            // no-op natural (no hay tabla fuente que actualizar).
         },
 
         async listClips(tenantId, transmissionId) {
@@ -662,6 +674,7 @@ export async function syncAssets(
         note: 0,
         flyer: 0,
         post: 0,
+        image: 0,
     };
 
     // ── Clips ──────────────────────────────────────────────────────────
@@ -724,7 +737,8 @@ export async function syncAssets(
     }
 
     return {
-        upserted: byKind.clip + byKind.note + byKind.flyer + byKind.post,
+        upserted:
+            byKind.clip + byKind.note + byKind.flyer + byKind.post + byKind.image,
         byKind,
     };
 }
