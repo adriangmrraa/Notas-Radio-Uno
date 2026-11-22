@@ -1,11 +1,17 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { FilterX, Inbox, Sparkles } from 'lucide-react';
+import { FilterX, ImagePlus, Inbox, Sparkles } from 'lucide-react';
 import { useApi } from '../hooks/useApi';
 import { useAsyncData } from '../hooks/useAsyncData';
 import { EmptyState, ErrorState, LoadingState } from '../components/feedback';
 
-type Asset = { id: string; kind: string; title: string | null; status: string };
+type Asset = {
+  id: string;
+  kind: string;
+  title: string | null;
+  status: string;
+  payload?: { publicPath?: string; imageSource?: string };
+};
 type Page = { assets: Asset[]; total: number; page: number; pageSize: number };
 type Program = { id: string; name: string };
 type Transmission = { id: string; programId?: string | null; name?: string; status?: string };
@@ -15,6 +21,7 @@ const KIND_LABELS: Record<string, string> = {
   note: 'Nota',
   flyer: 'Flyer',
   post: 'Post',
+  image: 'Imagen',
 };
 
 const STATUS_LABELS: Record<string, string> = {
@@ -58,6 +65,8 @@ export function AssetsInboxPage() {
   const [textEdit, setTextEdit] = useState<TextEditState | null>(null);
   const [flyerRegen, setFlyerRegen] = useState<FlyerRegenState | null>(null);
   const [refreshTick, setRefreshTick] = useState(0);
+  const [uploadingImage, setUploadingImage] = useState(false);
+  const imageInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     fetchApi<{ programs?: Program[] }>('/programs')
@@ -186,6 +195,85 @@ export function AssetsInboxPage() {
     }
   };
 
+  // ── F3.3: imágenes del ledger (upload, aprobación, regeneración) ──────
+
+  const uploadImage = async (file: File) => {
+    setUploadingImage(true);
+    setFeedback(null);
+    try {
+      const form = new FormData();
+      form.append('file', file);
+      await fetchApi('/assets/upload-image', { method: 'POST', body: form });
+      setFeedback('Imagen subida — quedó en borrador, aprobala para usarla como fuente.');
+      setRefreshTick((tick) => tick + 1);
+    } catch (error) {
+      setFeedback(errorMessage(error, 'No se pudo subir la imagen.'));
+    } finally {
+      setUploadingImage(false);
+      if (imageInputRef.current) imageInputRef.current.value = '';
+    }
+  };
+
+  // La máquina de estados no salta: draft → pending_review → approved.
+  const transitionAsset = async (asset: Asset, to: string) => {
+    await fetchApi(`/assets/${asset.id}/transition`, {
+      method: 'POST',
+      body: { to },
+    });
+  };
+
+  const approveAsset = async (asset: Asset) => {
+    setAction(`${asset.id}:approve`);
+    setFeedback(null);
+    try {
+      if (asset.status === 'draft') await transitionAsset(asset, 'pending_review');
+      await transitionAsset(asset, 'approved');
+      setFeedback('Imagen aprobada — ya puede ser fuente de las notas.');
+      setRefreshTick((tick) => tick + 1);
+    } catch (error) {
+      setFeedback(errorMessage(error, 'No se pudo aprobar el asset.'));
+    } finally {
+      setAction(null);
+    }
+  };
+
+  const archiveAsset = async (asset: Asset) => {
+    setAction(`${asset.id}:archive`);
+    setFeedback(null);
+    try {
+      await transitionAsset(asset, 'archived');
+      setFeedback('Asset archivado.');
+      setRefreshTick((tick) => tick + 1);
+    } catch (error) {
+      setFeedback(errorMessage(error, 'No se pudo archivar el asset.'));
+    } finally {
+      setAction(null);
+    }
+  };
+
+  // Regenera por la cadena de fuentes (personas → assets → web → IA).
+  // En notas además escribe image_url/image_path de la publicación.
+  const regenerateAssetImage = async (asset: Asset) => {
+    setAction(`${asset.id}:regen-image`);
+    setFeedback(null);
+    try {
+      const result = await fetchApi<{ source?: string }>(
+        `/assets/${asset.id}/regenerate-image`,
+        { method: 'POST', body: {} },
+      );
+      setFeedback(
+        asset.kind === 'note'
+          ? 'Imagen de la nota regenerada.'
+          : `Imagen regenerada (fuente: ${result.source ?? 'desconocida'}).`,
+      );
+      setRefreshTick((tick) => tick + 1);
+    } catch (error) {
+      setFeedback(errorMessage(error, 'No se pudo regenerar la imagen.'));
+    } finally {
+      setAction(null);
+    }
+  };
+
   return (
     <section className="p-4 md:p-8 space-y-6">
       <div className="flex justify-between">
@@ -193,14 +281,36 @@ export function AssetsInboxPage() {
           <h2 className="text-xl font-semibold text-white">Bandeja de assets</h2>
           <p className="text-sm text-white/50">Contenido editorial unificado.</p>
         </div>
-        <button
-          type="button"
-          onClick={clearFilters}
-          className="btn-secondary"
-        >
-          <FilterX className="w-4 h-4" />
-          Limpiar filtros
-        </button>
+        <div className="flex items-center gap-2">
+          <input
+            ref={imageInputRef}
+            type="file"
+            accept="image/png,image/jpeg,image/webp,image/gif"
+            className="hidden"
+            aria-label="Archivo de imagen"
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              if (file) void uploadImage(file);
+            }}
+          />
+          <button
+            type="button"
+            className="btn-secondary"
+            disabled={uploadingImage}
+            onClick={() => imageInputRef.current?.click()}
+          >
+            <ImagePlus className="w-4 h-4" />
+            {uploadingImage ? 'Subiendo…' : 'Subir imagen'}
+          </button>
+          <button
+            type="button"
+            onClick={clearFilters}
+            className="btn-secondary"
+          >
+            <FilterX className="w-4 h-4" />
+            Limpiar filtros
+          </button>
+        </div>
       </div>
 
       {feedback && <p role="status">{feedback}</p>}
@@ -210,7 +320,7 @@ export function AssetsInboxPage() {
           Tipo
           <select aria-label="Tipo" value={kind} onChange={(e) => { setKind(e.target.value); setPage(1); }}>
             <option value="">Todos</option>
-            {['clip', 'note', 'flyer', 'post'].map((value) => (
+            {['clip', 'note', 'flyer', 'post', 'image'].map((value) => (
               <option key={value} value={value}>{KIND_LABELS[value] ?? value}</option>
             ))}
           </select>
@@ -272,9 +382,19 @@ export function AssetsInboxPage() {
         <ul className="space-y-3">
           {assets.map((asset) => (
             <li key={asset.id} className="glass-card-static p-4">
+              {asset.kind === 'image' && asset.payload?.publicPath && (
+                <img
+                  src={asset.payload.publicPath}
+                  alt={asset.title ?? 'Imagen del asset'}
+                  className="mb-3 h-32 w-32 rounded-xl object-cover border border-white/[0.08]"
+                />
+              )}
               <strong className="text-white/85">{asset.title || 'Asset sin título'}</strong>
               <p className="text-xs text-white/40 mt-0.5">
                 {KIND_LABELS[asset.kind] ?? asset.kind} · {STATUS_LABELS[asset.status] ?? asset.status}
+                {asset.kind === 'image' && asset.payload?.imageSource
+                  ? ` · fuente: ${asset.payload.imageSource}`
+                  : ''}
               </p>
               <div className="mt-3 flex flex-wrap gap-2">
               <button
@@ -311,6 +431,48 @@ export function AssetsInboxPage() {
                   onClick={() => startFlyerRegen(asset)}
                 >
                   Regenerar imagen
+                </button>
+              )}
+              {asset.kind === 'image' && (
+                <>
+                  {(asset.status === 'draft' || asset.status === 'pending_review') && (
+                    <button
+                      type="button"
+                      className="btn-primary tap-target inline-flex items-center gap-1.5 !py-1.5 !px-3 !text-xs"
+                      disabled={action === `${asset.id}:approve`}
+                      onClick={() => void approveAsset(asset)}
+                    >
+                      {action === `${asset.id}:approve` ? 'Aprobando…' : 'Aprobar'}
+                    </button>
+                  )}
+                  {(asset.status === 'pending_review' || asset.status === 'approved') && (
+                    <button
+                      type="button"
+                      className="btn-secondary tap-target inline-flex items-center gap-1.5 !py-1.5 !px-3 !text-xs"
+                      disabled={action === `${asset.id}:archive`}
+                      onClick={() => void archiveAsset(asset)}
+                    >
+                      {action === `${asset.id}:archive` ? 'Archivando…' : 'Archivar'}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className="btn-secondary tap-target inline-flex items-center gap-1.5 !py-1.5 !px-3 !text-xs"
+                    disabled={action === `${asset.id}:regen-image`}
+                    onClick={() => void regenerateAssetImage(asset)}
+                  >
+                    {action === `${asset.id}:regen-image` ? 'Generando…' : 'Regenerar imagen'}
+                  </button>
+                </>
+              )}
+              {asset.kind === 'note' && (
+                <button
+                  type="button"
+                  className="btn-secondary tap-target inline-flex items-center gap-1.5 !py-1.5 !px-3 !text-xs"
+                  disabled={action === `${asset.id}:regen-image`}
+                  onClick={() => void regenerateAssetImage(asset)}
+                >
+                  {action === `${asset.id}:regen-image` ? 'Generando…' : 'Regenerar imagen de la nota'}
                 </button>
               )}
               </div>
