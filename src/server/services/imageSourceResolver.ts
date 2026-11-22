@@ -127,6 +127,14 @@ export interface ResolveImageSourceInput {
     preferredAssetId?: string | null;
     /** Publicación ya persistida — ref del asset kind='image' en el ledger. */
     publicationId?: string | null;
+    /**
+     * Etapas a saltar (sólo las propias de este resolver: 'person',
+     * 'asset'). Self-regeneration de un asset kind='image' las usa para
+     * PRODUCIR una imagen nueva: la etapa 'asset' sólo re-elige aprobados
+     * existentes — elegirse a sí misma sería un no-op silencioso y elegir
+     * otra es un swap, que es trabajo de choose-image, no de regenerar.
+     */
+    skipStages?: ImageSourceStage[];
 }
 
 export interface ResolvedImageSource {
@@ -751,8 +759,14 @@ export async function resolveImageSource(
         }
     }
 
+    // skipStages del caller (p.ej. self-regeneration de un image: 'asset').
+    const skip = (stage: ImageSourceStage): boolean =>
+        input.skipStages?.includes(stage) ?? false;
+
     // ── 1) person — fotos reales de personas/roles ─────────────────────
-    if (input.personsDetected !== undefined && input.personsDetected.length === 0) {
+    if (skip('person')) {
+        // etapa saltada por el caller — ni siquiera registra attempt.
+    } else if (input.personsDetected !== undefined && input.personsDetected.length === 0) {
         // El caller verificó que no hay personas — la etapa se salta.
         fail('person', 'personsDetected vacío — sin personas que buscar');
     } else {
@@ -773,17 +787,19 @@ export async function resolveImageSource(
     }
 
     // ── 2) asset — preferido del caller, después kind='image' aprobados ─
-    try {
-        const resolved = await tryAssetStage(input, {
-            store,
-            programId,
-            now,
-            attempts,
-            fail,
-        });
-        if (resolved) return resolved;
-    } catch (err) {
-        fail('asset', errorMessage(err));
+    if (!skip('asset')) {
+        try {
+            const resolved = await tryAssetStage(input, {
+                store,
+                programId,
+                now,
+                attempts,
+                fail,
+            });
+            if (resolved) return resolved;
+        } catch (err) {
+            fail('asset', errorMessage(err));
+        }
     }
 
     // ── 3..5) web → IA → placeholder — la cadena F2.3 tal cual ─────────
