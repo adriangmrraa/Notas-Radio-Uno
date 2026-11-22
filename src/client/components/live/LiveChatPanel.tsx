@@ -27,13 +27,16 @@ interface LiveChatPanelProps {
     loading: boolean;
     error: boolean;
     isLive: boolean;
+    /** Reintenta el fetch del historial (estado de error). */
+    onRetry: () => void;
 }
 
-function EmptyChat({ supported, loading, error, isLive }: {
+function EmptyChat({ supported, loading, error, isLive, onRetry }: {
     supported: boolean | null;
     loading: boolean;
     error: boolean;
     isLive: boolean;
+    onRetry: () => void;
 }) {
     return (
         <div className="flex-1 flex flex-col items-center justify-center py-8 text-center">
@@ -41,9 +44,18 @@ function EmptyChat({ supported, loading, error, isLive }: {
                 <Radio className="w-4 h-4 text-white/15" />
             </div>
             {error ? (
-                <p className="text-xs text-white/30">
-                    No se pudo cargar el chat — la sala reintenta sola.
-                </p>
+                <>
+                    <p className="text-xs text-white/30">
+                        No se pudo cargar el chat.
+                    </p>
+                    <button
+                        type="button"
+                        onClick={onRetry}
+                        className="mt-3 rounded-lg border border-white/10 px-3 py-1 text-[10px] uppercase tracking-wider text-white/40 transition hover:border-white/20 hover:text-white/60"
+                    >
+                        Reintentar
+                    </button>
+                </>
             ) : supported === false ? (
                 <>
                     <p className="text-xs text-white/40">Esta fuente no tiene chat.</p>
@@ -75,16 +87,20 @@ export function LiveChatPanel({
     loading,
     error,
     isLive,
+    onRetry,
 }: LiveChatPanelProps) {
     const containerRef = useRef<HTMLDivElement>(null);
     const pinnedToBottom = useRef(true);
 
+    // Depende de `messages` (la referencia cambia en cada merge): con el cap
+    // de 300 el length deja de moverse y un auto-scroll por length moriría
+    // justo durante un pico de chat.
     useEffect(() => {
         const el = containerRef.current;
         if (el && pinnedToBottom.current) {
             el.scrollTop = el.scrollHeight;
         }
-    }, [messages.length]);
+    }, [messages]);
 
     const onScroll = () => {
         const el = containerRef.current;
@@ -134,6 +150,7 @@ export function LiveChatPanel({
                     loading={loading}
                     error={error}
                     isLive={isLive}
+                    onRetry={onRetry}
                 />
             ) : (
                 <div

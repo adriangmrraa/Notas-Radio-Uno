@@ -32,11 +32,13 @@
  * nunca un emit por mensaje: el servicio agrupa la ráfaga del poll en una
  * ventana corta (`chatBatchMs`, default 1.5s) con cap por emit
  * (`chatBatchMax`). Cuando el detector marca spike en una ventana cerrada
- * se emite `live_chat_spike` por los mismos rooms. Los duplicados NO se
+ * del tracker EN VIVO se emite `live_chat_spike` por los mismos rooms —
+ * `recordChatWindowStats` (manual/backfill) no emite: una ventana
+ * histórica no debe prender el badge de la sala. Los duplicados NO se
  * reemiten (ya viajaron cuando se insertaron). `initChatIngestionService`
  * recibe el `io` del proceso — mismo patrón `ioRef` que liveAlertsService.
  */
-import { and, desc, eq, lt } from 'drizzle-orm';
+import { and, desc, eq, lt, or } from 'drizzle-orm';
 import type { Server } from 'socket.io';
 
 import type {
@@ -216,6 +218,8 @@ export interface NewChatWindowStats {
 
 /** Fila de `live_chat_messages` para el historial de la Live Room (F1.5). */
 export interface ChatMessageRow {
+  /** Id interno — cursor de paginación (`beforeId`), no va a eventos socket. */
+  id: string;
   platform: string;
   externalId: string | null;
   author: string | null;
@@ -242,13 +246,16 @@ export interface ChatIngestionStore {
   ): Promise<ChatWindowStatsRow[]>;
   /**
    * Historial del chat de una transmisión — más reciente primero (DESC por
-   * sent_at). `before` es el cursor de paginación hacia atrás (mensajes con
-   * sent_at < before). TODAS las queries filtran tenant.
+   * sent_at, id como tiebreaker). `before` es el cursor de paginación hacia
+   * atrás: con `beforeId` se compara la tupla (sent_at, id) < (before,
+   * beforeId) — sin él, las filas que empatan en sent_at con `before` se
+   * descartan (compat: comportamiento anterior al cursor compuesto).
+   * TODAS las queries filtran tenant.
    */
   listMessages(
     tenantId: string,
     transmissionId: string,
-    opts?: { limit?: number; before?: Date },
+    opts?: { limit?: number; before?: Date; beforeId?: string },
   ): Promise<ChatMessageRow[]>;
 }
 
@@ -320,8 +327,22 @@ export function createDrizzleChatStore(executor: Database = db): ChatIngestionSt
     },
 
     async listMessages(tenantId, transmissionId, opts) {
+      // Cursor compuesto (sent_at, id) < (before, beforeId): sin beforeId se
+      // pierden las filas que empatan en sent_at con el cursor.
+      const cursorFilter = opts?.before
+        ? opts.beforeId
+          ? or(
+              lt(liveChatMessages.sentAt, opts.before),
+              and(
+                eq(liveChatMessages.sentAt, opts.before),
+                lt(liveChatMessages.id, opts.beforeId),
+              ),
+            )
+          : lt(liveChatMessages.sentAt, opts.before)
+        : undefined;
       return executor
         .select({
+          id: liveChatMessages.id,
           platform: liveChatMessages.platform,
           externalId: liveChatMessages.externalId,
           author: liveChatMessages.author,
@@ -335,7 +356,7 @@ export function createDrizzleChatStore(executor: Database = db): ChatIngestionSt
           and(
             eq(liveChatMessages.tenantId, tenantId),
             eq(liveChatMessages.transmissionId, transmissionId),
-            ...(opts?.before ? [lt(liveChatMessages.sentAt, opts.before)] : []),
+            ...(cursorFilter ? [cursorFilter] : []),
           ),
         )
         // sent_at + id como tiebreaker estable para páginas consecutivas.
@@ -998,6 +1019,9 @@ export function createChatIngestionService(deps: ChatIngestionServiceDeps = {}) 
    * API manual/para-tests: computa features+spike de una ventana con
    * mensajes dados y persiste la fila (idempotente por ventana). La usa
    * F1.4/backfill; el camino normal es el tracker automático del emit.
+   * NO emite `live_chat_spike`: una ventana histórica no es señal en vivo
+   * y no debe prender el badge de la sala — el evento sólo sale del
+   * tracker de la transmisión activa.
    */
   async function recordChatWindowStats(input: {
     tenantId: string;
@@ -1034,24 +1058,6 @@ export function createChatIngestionService(deps: ChatIngestionServiceDeps = {}) 
       spike: spike.spike,
       zScore,
     });
-    if (spike.spike) {
-      try {
-        emitChatSpike({
-          tenantId: input.tenantId,
-          transmissionId: input.transmissionId,
-          windowStartMs: input.windowStartMs,
-          windowEndMs: input.windowEndMs,
-          msgCount: features.msgCount,
-          zScore,
-        });
-      } catch (err) {
-        log.warn('[chat] emisión live_chat_spike falló', {
-          tenantId: input.tenantId,
-          transmissionId: input.transmissionId,
-          err,
-        });
-      }
-    }
     return { spike: spike.spike, msgCount: features.msgCount };
   }
 

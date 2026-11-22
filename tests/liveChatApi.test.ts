@@ -251,6 +251,65 @@ describe('GET /api/live/transmissions/:id/chat', () => {
         expect(res.status).toBe(400);
     });
 
+    it('beforeId sin before → 400', async () => {
+        const res = await fetch(chatUrl(TX_LIVE, '?beforeId=mem-000000000001'), {
+            headers: authHeaders(TENANT_A),
+        });
+        expect(res.status).toBe(400);
+    });
+
+    it('cursor compuesto: before+beforeId recupera filas que empatan en sent_at', async () => {
+        // Dos filas con el MISMO sent_at — el desempate es por id.
+        const sameTs = new Date(T0 + 5_000);
+        for (const ext of ['tie-a', 'tie-b']) {
+            await chatStore.insertMessage({
+                tenantId: TENANT_A,
+                transmissionId: TX_LIVE,
+                platform: 'twitch',
+                externalId: ext,
+                author: 'u',
+                authorId: 'uid-u',
+                text: `empate ${ext}`,
+                sentAt: sameTs,
+                receivedAt: sameTs,
+                offsetMs: 5_000,
+            });
+        }
+
+        // Página 1 (limit=1): la fila de id mayor primero (DESC, id tiebreak).
+        const res1 = await fetch(chatUrl(TX_LIVE, '?limit=1'), {
+            headers: authHeaders(TENANT_A),
+        });
+        const j1 = await res1.json();
+        expect(j1.messages).toHaveLength(1);
+        expect(j1.hasMore).toBe(true);
+        const last = j1.messages[0];
+        expect(last.externalId).toBe('tie-b');
+        expect(last.id).toBeTruthy();
+        expect(last.sentAt).toBe(sameTs.toISOString());
+
+        // Cursor legacy (before solo): el empate se pierde — comportamiento
+        // documentado, motivo de existir beforeId.
+        const resLegacy = await fetch(
+            chatUrl(TX_LIVE, `?before=${encodeURIComponent(last.sentAt)}`),
+            { headers: authHeaders(TENANT_A) },
+        );
+        expect((await resLegacy.json()).messages).toEqual([]);
+
+        // Cursor compuesto: la fila que empataba llega en la página 2.
+        const res2 = await fetch(
+            chatUrl(
+                TX_LIVE,
+                `?before=${encodeURIComponent(last.sentAt)}&beforeId=${encodeURIComponent(last.id)}`,
+            ),
+            { headers: authHeaders(TENANT_A) },
+        );
+        const j2 = await res2.json();
+        expect(j2.messages.map((m: { externalId: string }) => m.externalId))
+            .toEqual(['tie-a']);
+        expect(j2.hasMore).toBe(false);
+    });
+
     it('fuente sin ingester (upload) → supported=false, estado vacío honesto', async () => {
         const res = await fetch(chatUrl(TX_UPLOAD), {
             headers: authHeaders(TENANT_A),

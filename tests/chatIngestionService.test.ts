@@ -761,7 +761,7 @@ describe('emisión socket (F1.5)', () => {
     expect(spikes).toHaveLength(0);
   });
 
-  it('recordChatWindowStats con spike también emite live_chat_spike', async () => {
+  it('recordChatWindowStats (backfill/manual) persiste el spike pero NO emite live_chat_spike', async () => {
     const { service, store, spikes } = await startedWithEmitters({
       chatBatchMs: 60_000,
     });
@@ -792,9 +792,10 @@ describe('emisión socket (F1.5)', () => {
       })),
     });
     expect(res.spike).toBe(true);
-    expect(spikes).toHaveLength(1);
-    expect(spikes[0].windowStartMs).toBe(4 * WINDOW);
-    expect(spikes[0].msgCount).toBe(50);
+    // El spike queda persistido pero NO viaja por socket: una ventana
+    // histórica/manual no debe prender el badge en vivo de la sala.
+    expect(store.stats.at(-1)?.spike).toBe(true);
+    expect(spikes).toHaveLength(0);
   });
 
   it('un emit que lanza no rompe la ingesta ni el próximo batch', async () => {

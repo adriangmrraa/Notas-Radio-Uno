@@ -9,12 +9,16 @@
  *      `transmissionId`. Este hook tiene su PROPIO socket (useSocket crea
  *      una conexión por consumidor) y suscribe al room
  *      `transmission:{id}` — re-suscribe al reconectar.
+ *   3. Catch-up: si el socket se cae y vuelve, se re-pide la última página
+ *      del historial y se mergea — los batches emitidos durante la caída
+ *      no se pierden.
  *
- * Dedupe/merge vive en `lib/liveChat` (puro): los mensajes que llegan por
- * REST y por socket se cruzan sin duplicarse. `msgsPerMin` se recalcula
- * con un ticker de 5s aunque no entren mensajes nuevos.
+ * Dedupe/merge vive en `lib/liveChat` (puro): la respuesta REST se MERGEA
+ * con lo que ya llegó por socket — un batch que aterriza antes de que
+ * resuelva el fetch jamás se pisa. `msgsPerMin` se recalcula con un ticker
+ * de 5s aunque no entren mensajes nuevos.
  */
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useApi } from './useApi';
 import { useSocket } from './useSocket';
 import { countRecentMessages, mergeChatMessages } from '../lib/liveChat';
@@ -43,6 +47,8 @@ export interface LiveChatState {
     supported: boolean | null;
     loading: boolean;
     error: boolean;
+    /** Re-pide el historial (botón manual del estado de error). */
+    retry: () => void;
 }
 
 export function useLiveChat(transmissionId: string | null): LiveChatState {
@@ -58,6 +64,31 @@ export function useLiveChat(transmissionId: string | null): LiveChatState {
     // spike aunque no llegue nada nuevo por socket.
     const [, setTick] = useState(0);
 
+    // La tx vigente al momento de escribir estado — un fetch que resuelve
+    // tarde tras cambiar de sala no puede mergear mensajes ajenos.
+    const txRef = useRef(transmissionId);
+    useEffect(() => {
+        txRef.current = transmissionId;
+    }, [transmissionId]);
+
+    /** Última página del historial, MERGEADA con lo ya recibido por socket. */
+    const fetchLatest = useCallback(
+        async (txAtCall: string) => {
+            const data = await fetchApi<LiveChatHistory>(
+                `/live/transmissions/${txAtCall}/chat?limit=${HISTORY_LIMIT}`,
+            );
+            if (txRef.current === txAtCall) {
+                // Merge — nunca replace: los batches que llegaron por socket
+                // antes de que resolviera el fetch quedan incorporados.
+                setMessages((prev) =>
+                    mergeChatMessages(data.messages, prev, MESSAGE_CAP),
+                );
+                setMeta(data.chat);
+            }
+        },
+        [fetchApi],
+    );
+
     // Historial + reset al cambiar de transmisión.
     useEffect(() => {
         if (!transmissionId) return;
@@ -68,14 +99,7 @@ export function useLiveChat(transmissionId: string | null): LiveChatState {
         setMeta(null);
         setLastSpike(null);
         spikeReceivedAt.current = 0;
-        fetchApi<LiveChatHistory>(
-            `/live/transmissions/${transmissionId}/chat?limit=${HISTORY_LIMIT}`,
-        )
-            .then((data) => {
-                if (cancelled) return;
-                setMessages(data.messages);
-                setMeta(data.chat);
-            })
+        fetchLatest(transmissionId)
             .catch(() => {
                 if (!cancelled) setError(true);
             })
@@ -85,7 +109,20 @@ export function useLiveChat(transmissionId: string | null): LiveChatState {
         return () => {
             cancelled = true;
         };
-    }, [fetchApi, transmissionId]);
+    }, [fetchLatest, transmissionId]);
+
+    // Catch-up tras reconexión: `wasConnected` queda true tras la primera
+    // conexión — un connect posterior (hubo caída) re-pide el historial.
+    const wasConnected = useRef(false);
+    useEffect(() => {
+        if (!connected || !transmissionId) return;
+        if (wasConnected.current) {
+            fetchLatest(transmissionId).catch(() => {
+                // El próximo batch o el retry manual cubren el hueco.
+            });
+        }
+        wasConnected.current = true;
+    }, [connected, fetchLatest, transmissionId]);
 
     // Room de la transmisión (este socket es propio del hook — el subscribe
     // de useTransmissionEvents corre por otra conexión).
@@ -126,6 +163,13 @@ export function useLiveChat(transmissionId: string | null): LiveChatState {
         return () => clearInterval(id);
     }, []);
 
+    const retry = useCallback(() => {
+        const tx = txRef.current;
+        if (!tx) return;
+        setError(false);
+        fetchLatest(tx).catch(() => setError(true));
+    }, [fetchLatest]);
+
     const now = Date.now();
     return {
         messages,
@@ -138,5 +182,6 @@ export function useLiveChat(transmissionId: string | null): LiveChatState {
         supported: meta?.supported ?? null,
         loading,
         error,
+        retry,
     };
 }

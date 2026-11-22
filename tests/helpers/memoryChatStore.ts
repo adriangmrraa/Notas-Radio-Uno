@@ -21,7 +21,8 @@ import type {
 } from '../../src/server/services/chatIngestionService';
 
 export interface MemoryChatStore extends ChatIngestionStore {
-  readonly messages: NewChatMessage[];
+  /** Filas insertadas; `id` sintético monotónico (como el uuid de PG). */
+  readonly messages: Array<NewChatMessage & { id: string }>;
   readonly stats: NewChatWindowStats[];
   /** Fuerza un throw en insertMessage (tests de degradación). */
   failNextInsertMessage: boolean;
@@ -29,11 +30,15 @@ export interface MemoryChatStore extends ChatIngestionStore {
 }
 
 export function createMemoryChatStore(): MemoryChatStore {
-  const messages: NewChatMessage[] = [];
+  const messages: Array<NewChatMessage & { id: string }> = [];
   const stats: NewChatWindowStats[] = [];
   const messageKeys = new Set<string>();
   const statKeys = new Set<string>();
   let failNextInsertMessage = false;
+  // Ids sintéticos monotónicos: el orden lexicográfico coincide con el de
+  // inserción — mismo rol que el uuid PK de PG para el cursor compuesto.
+  let idSeq = 0;
+  const nextId = () => `mem-${(++idSeq).toString().padStart(12, '0')}`;
 
   return {
     messages,
@@ -50,6 +55,7 @@ export function createMemoryChatStore(): MemoryChatStore {
       messageKeys.clear();
       statKeys.clear();
       failNextInsertMessage = false;
+      idSeq = 0;
     },
 
     async insertMessage(v: NewChatMessage): Promise<InsertChatResult> {
@@ -64,7 +70,7 @@ export function createMemoryChatStore(): MemoryChatStore {
         if (messageKeys.has(key)) return 'duplicate';
         messageKeys.add(key);
       }
-      messages.push(v);
+      messages.push({ ...v, id: nextId() });
       return 'inserted';
     },
 
@@ -100,18 +106,25 @@ export function createMemoryChatStore(): MemoryChatStore {
     async listMessages(
       tenantId: string,
       transmissionId: string,
-      opts?: { limit?: number; before?: Date },
+      opts?: { limit?: number; before?: Date; beforeId?: string },
     ): Promise<ChatMessageRow[]> {
-      // Misma forma que la query drizzle: filtro tenant+tx, cursor `before`
-      // por sent_at, DESC con limit (el router invierte para ASC).
+      // Misma forma que la query drizzle: filtro tenant+tx, cursor compuesto
+      // (sent_at, id) < (before, beforeId) — sin beforeId sólo sent_at <
+      // before. DESC por sent_at con id de tiebreaker (el router invierte
+      // para ASC).
       return messages
         .filter(
           (m) =>
             m.tenantId === tenantId &&
             m.transmissionId === transmissionId &&
-            (opts?.before === undefined || m.sentAt < opts.before),
+            (opts?.before === undefined ||
+              m.sentAt < opts.before ||
+              (opts.beforeId !== undefined &&
+                m.sentAt.getTime() === opts.before.getTime() &&
+                m.id < opts.beforeId)),
         )
         .map((m) => ({
+          id: m.id,
           platform: m.platform,
           externalId: m.externalId,
           author: m.author,
@@ -120,7 +133,11 @@ export function createMemoryChatStore(): MemoryChatStore {
           sentAt: m.sentAt,
           offsetMs: m.offsetMs,
         }))
-        .sort((a, b) => b.sentAt.getTime() - a.sentAt.getTime())
+        .sort(
+          (a, b) =>
+            b.sentAt.getTime() - a.sentAt.getTime() ||
+            (a.id < b.id ? 1 : a.id > b.id ? -1 : 0),
+        )
         .slice(0, opts?.limit ?? 100);
     },
   };

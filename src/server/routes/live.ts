@@ -84,7 +84,9 @@ liveRouter.get(
 // ------------------------------------------------------------------
 // GET /api/live/transmissions/:id/chat — historial del chat en vivo (F1.5).
 //   Query: limit (1..500, default 100), before (ISO sent_at — cursor hacia
-//   atrás para "cargar más viejos").
+//   atrás para "cargar más viejos") y beforeId (id de la última fila de la
+//   página previa — cursor compuesto (sent_at, id); sin él las filas que
+//   empatan en sent_at con `before` se descartan). beforeId requiere before.
 //
 //   Devuelve los últimos `limit` mensajes ASC + metadatos de soporte:
 //   `chat.supported=false` cuando la fuente no tiene ingester (upload/hls/
@@ -136,13 +138,25 @@ liveRouter.get(
                 before = d;
             }
 
+            let beforeId: string | undefined;
+            if (req.query.beforeId !== undefined) {
+                const raw = String(req.query.beforeId).trim();
+                if (raw.length === 0 || before === undefined) {
+                    res.status(400).json({
+                        error: 'beforeId requiere un before válido',
+                    });
+                    return;
+                }
+                beforeId = raw;
+            }
+
             const chatStore =
                 liveRouteDeps.chatStore ?? createDrizzleChatStore();
             // limit+1: una fila extra marca si queda historial más viejo.
             const rows = await chatStore.listMessages(
                 tenantId,
                 transmission.id,
-                { limit: limit + 1, before },
+                { limit: limit + 1, before, beforeId },
             );
             const hasMore = rows.length > limit;
             const slice = rows.slice(0, limit);
@@ -157,6 +171,7 @@ liveRouter.get(
                 // El store devuelve DESC (últimos N); el panel lee ASC.
                 messages: slice
                     .map((m) => ({
+                        id: m.id,
                         platform: m.platform,
                         externalId: m.externalId,
                         author: m.author,

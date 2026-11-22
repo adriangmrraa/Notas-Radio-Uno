@@ -463,6 +463,7 @@ function LiveRoom({ transmissionId }: { transmissionId: string }) {
                         loading={chat.loading}
                         error={chat.error}
                         isLive={isLive}
+                        onRetry={chat.retry}
                     />
                     <LiveClipsPanel
                         moments={room.moments}

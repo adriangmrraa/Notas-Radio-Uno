@@ -627,11 +627,17 @@ export interface LiveRoomMarkResult {
 
 /**
  * Mensaje de chat serializado — misma forma en REST (historial) y en el
- * payload socket. Sin id interno a propósito: el dedupe client-side se hace
- * por `platform`+`externalId` (o compuesto sentAt/autor/texto cuando la
- * plataforma no da id), que es la misma clave de dedupe del ingester.
+ * payload socket. El dedupe client-side se hace por `platform`+`externalId`
+ * (o compuesto sentAt/autor/texto cuando la plataforma no da id), que es la
+ * misma clave de dedupe del ingester.
  */
 export interface LiveChatMessage {
+    /**
+     * Id interno de la fila — SÓLO viene en el historial REST y existe para
+     * el cursor compuesto de paginación (`before` + `beforeId`). Los
+     * eventos socket no lo traen; no usar para dedupe.
+     */
+    id?: string;
     /** StreamSourceKind de la fuente ('youtube', 'twitch', …). */
     platform: string;
     /** Id del mensaje en la plataforma; null cuando no lo expone. */
