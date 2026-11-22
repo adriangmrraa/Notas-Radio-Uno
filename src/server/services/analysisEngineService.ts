@@ -66,6 +66,14 @@ import {
   transmissionSegmentsService,
   type TransmissionSegmentInsert,
 } from './transmissionSegmentsService.js';
+import {
+  applyChatBoost,
+  createChatContextProvider,
+  formatChatContextBlock,
+  markChatSpikeReason,
+  type ChatContextProvider,
+  type SegmentChatContext,
+} from './chatContextService.js';
 
 // ─── Resultado del análisis (lo que devuelve el modelo) ─────────────────────
 
@@ -315,6 +323,12 @@ export interface AnalyzeInput {
   transcript: string;
   /** Ventana(s) ya analizadas — contexto para no repetir temas/momentos. */
   prevContext?: string;
+  /**
+   * F1.4 — bloque `AUDIENCE CHAT` ya formateado (chatContextService):
+   * stats + muestra acotada del chat del segmento como señal de
+   * clipeabilidad. `undefined` = sin chat → prompt idéntico a antes.
+   */
+  chatContext?: string;
   /** PI-03: contexto de facturación (tenant/transmission/feature). */
   usageCtx?: AiUsageContext;
 }
@@ -349,6 +363,12 @@ export interface AnalysisEngineDeps {
   ffmpegPath?: string;
   /** Dir para los audios temp extraídos. Default `os.tmpdir()`. */
   tmpDir?: string;
+  /**
+   * F1.4 — provider del contexto de chat del segmento (stats + muestra de
+   * `live_chat_*`). Default `createChatContextProvider()` (drizzle);
+   * `null` lo desactiva → el análisis corre igual que antes de F1.4.
+   */
+  chatContext?: ChatContextProvider | null;
 }
 
 // ─── extractAudio real (ffmpeg) ─────────────────────────────────────────────
@@ -406,7 +426,11 @@ export function createFfmpegExtractAudio(opts: {
 
 // ─── Analyzer real (provider de 'analysis', JSON mode) ──────────────────────
 
-const ANALYSIS_WINDOW_PROMPT = (transcript: string, prevContext?: string) => `
+export const ANALYSIS_WINDOW_PROMPT = (
+  transcript: string,
+  prevContext?: string,
+  chatContext?: string,
+) => `
 Sos el motor de análisis editorial de una transmisión en vivo. Analizás la
 transcripción diarizada de un segmento: cada línea tiene su ventana
 [startMs-endMs] en milisegundos relativos al inicio de la transmisión, el
@@ -422,7 +446,9 @@ Transcripción nueva a analizar:
 """
 ${transcript}
 """
-
+${chatContext?.trim() ? `
+${chatContext.trim()}
+` : ''}
 Devolvé SOLO un JSON válido con esta forma exacta:
 {
   "segments": [
@@ -446,7 +472,11 @@ Reglas:
 - Todos los startMs/endMs usan la convención de las líneas (ms desde el
   inicio de la transmisión) y tienen que caer dentro de las ventanas
   transcritas.
-- Si no hay nada relevante, devolvé arrays vacíos — nunca inventes contenido.
+${chatContext?.trim() ? `- "AUDIENCE CHAT" es reacción de la audiencia: usala como señal de
+  clipeabilidad y tono, NUNCA como fuente de hechos ni citas. La
+  transcripción manda, el chat pondera — un pico de chat sin contenido
+  relevante en la transcripción NO genera un moment.
+` : ''}- Si no hay nada relevante, devolvé arrays vacíos — nunca inventes contenido.
 `.trim();
 
 function extractJson(raw: string): string {
@@ -598,16 +628,21 @@ export async function callAnalysisProvider(
 export async function analyzeTranscriptWindow(
   input: AnalyzeInput | string,
 ): Promise<AnalysisResult> {
-  const { transcript, prevContext, usageCtx } =
+  const { transcript, prevContext, chatContext, usageCtx } =
     typeof input === 'string'
-      ? { transcript: input, prevContext: undefined, usageCtx: undefined }
+      ? {
+          transcript: input,
+          prevContext: undefined,
+          chatContext: undefined,
+          usageCtx: undefined,
+        }
       : input;
   if (!transcript.trim()) return { segments: [], moments: [], quotes: [] };
 
   const provider = resolveAnalysisProvider('analysis');
   const raw = await callAnalysisProvider(
     provider,
-    ANALYSIS_WINDOW_PROMPT(transcript, prevContext),
+    ANALYSIS_WINDOW_PROMPT(transcript, prevContext, chatContext),
     usageCtx,
   );
   return parseAnalysisResult(raw);
@@ -637,6 +672,11 @@ export interface ProcessSegmentSummary {
    * `processTransmission` la usa como `prevContext` del segmento siguiente.
    */
   transcript: string;
+  /**
+   * F1.4 — el chat del segmento tuvo pico en alguna ventana (los moments
+   * que la solaparon llevan score boosteado + tag en `reason`).
+   */
+  chatSpike: boolean;
 }
 
 export interface ProcessTransmissionSummary {
@@ -694,6 +734,11 @@ export function createAnalysisEngineService(
     deps.alerts ??
     ((tenantId, transmissionId, text) =>
       liveAlertsService.checkTranscriptAlerts({ tenantId, transmissionId, text }));
+  // F1.4 — `undefined` = provider real, `null` = chat desactivado (tests).
+  const chatContextProvider: ChatContextProvider | null =
+    deps.chatContext === undefined
+      ? createChatContextProvider()
+      : deps.chatContext;
 
   async function processRecordingSegment(
     input: ProcessRecordingSegmentInput,
@@ -705,6 +750,7 @@ export function createAnalysisEngineService(
       momentsWritten: 0,
       quotesWritten: 0,
       transcript: '',
+      chatSpike: false,
     };
 
     const tx = await store.getTransmission(tenantId, transmissionId);
@@ -777,6 +823,29 @@ export function createAnalysisEngineService(
         .join('\n');
       summary.transcript = transcript;
 
+      // F1.4 — contexto de chat del segmento: stats de las ventanas que
+      // solapan [startMs, endMs) + muestra acotada de mensajes. Degrada a
+      // null (sin ingesta o fallo de lectura): el analyze corre igual que
+      // antes y no recibe la key chatContext. Un segmento 'active' sin
+      // end_ms usa la ventana default de 60s del recorder.
+      let chatCtx: SegmentChatContext | null = null;
+      if (chatContextProvider) {
+        try {
+          chatCtx = await chatContextProvider.getSegmentChatContext(
+            tenantId,
+            transmissionId,
+            segment.startMs,
+            segment.endMs ?? segment.startMs + 60_000,
+          );
+        } catch (err) {
+          console.warn(
+            `[AnalysisEngine] chatContext ${recordingId}#${sequence} falló: ${errMsg(err)}`,
+          );
+        }
+      }
+      summary.chatSpike = chatCtx?.spike ?? false;
+      const chatContext = chatCtx ? formatChatContextBlock(chatCtx) : undefined;
+
       // El análisis es best-effort: las utterances ya quedaron persistidas —
       // el segmento NO "falla" por el modelo caído.
       let analysis: AnalysisResult | null = null;
@@ -784,6 +853,7 @@ export function createAnalysisEngineService(
         analysis = await analyze({
           transcript,
           prevContext: input.prevContext,
+          chatContext,
           usageCtx: {
             tenantId,
             transmissionId,
@@ -811,14 +881,21 @@ export function createAnalysisEngineService(
           summary.segmentsWritten++;
         }
         for (const m of analysis.moments ?? []) {
+          // F1.4 — boost determinístico por pico de chat: sólo aplica a
+          // moments que solapan la ventana con spike (transcript manda,
+          // chat pondera). La señal se persiste en `reason` — la tabla no
+          // tiene columna metadata.
+          const boost = applyChatBoost(m, chatCtx);
           await store.insertMoment(tenantId, {
             transmissionId,
             kind: 'detected',
             startMs: m.startMs,
             endMs: m.endMs,
             title: m.title ?? null,
-            reason: m.reason ?? null,
-            score: m.score ?? null,
+            reason: boost.chatSpike
+              ? markChatSpikeReason(m.reason)
+              : (m.reason ?? null),
+            score: boost.score,
           });
           summary.momentsWritten++;
         }

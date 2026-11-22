@@ -115,6 +115,7 @@ function makeEngine(opts: {
     transcribe?: AnalysisEngineDeps['transcribe'];
     extractAudio?: AnalysisEngineDeps['extractAudio'];
     alerts?: AnalysisEngineDeps['alerts'];
+    chatContext?: AnalysisEngineDeps['chatContext'];
 } = {}) {
     const { store, state } = createMemoryAnalysisEngineStore({
         transmissions: opts.transmission === null ? [] : [opts.transmission ?? BASE_TX],
@@ -138,6 +139,9 @@ function makeEngine(opts: {
         analyze,
         alerts,
         segments: createTransmissionSegmentsService(segmentsStore),
+        // F1.4 — default `null` para no tocar el provider drizzle real en
+        // tests preexistentes; los tests de chat inyectan su provider fake.
+        chatContext: opts.chatContext === undefined ? null : opts.chatContext,
     });
 
     return { service, state, segmentsState, extractAudio, transcribe, analyze, alerts };
