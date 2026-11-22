@@ -7,10 +7,11 @@ import { processImage, processQuoteFlyer } from "./imageService.js";
 import { loadTenantBranding } from "./brandingService.js";
 import { postTweetNuevoBoton } from "./twitterService.js";
 import { publishToAllMeta } from "./metaPublishService.js";
-import { isMetaConnected, createPublication, createTranscription, getSetting, getActivePipelineConfig, getAgent } from "./databaseService.js";
+import { isMetaConnected, createPublication, createTranscription, getSetting } from "./databaseService.js";
 import { detectAlerts } from "./alertService.js";
 import { notify } from "./notificationService.js";
 import { executeAgent } from "./agentExecutionService.js";
+import { createDrizzleAgentHookStore, type AgentHook } from "./agentHookService.js";
 import { detectHighlights, generateClipVideo, createClip, updateClipVideoPath } from "./clipService.js";
 import { resolveEditorialPromptContext } from "./editorialPromptService.js";
 import type { EditorialGenerationContext } from "./editorialPromptService.js";
@@ -54,6 +55,21 @@ async function getWebhookPipelineUrl(): Promise<string> {
   return (await getSetting("webhook_pipeline")) || process.env.WEBHOOK_URL_PIPELINE || "";
 }
 
+// F4.3 — store de agentes por hook (tenant-scoped). `runAgentsAfterStep`
+// recibe el nombre del SUBPASO legacy; este mapa lo traduce al hook del
+// pipeline unificado. Sólo el ÚLTIMO subpaso de cada dominio dispara el
+// hook — si `insights` y `search` mapearan a post_analysis el mismo
+// agente correría dos veces por segmento.
+const agentHookStore = createDrizzleAgentHookStore();
+const JOB_STEP_TO_AGENT_HOOK: Record<string, AgentHook> = {
+  // análisis: insights → search (el dominio cierra en 'search')
+  search: 'post_analysis',
+  // redacción: generate_news → generate_title (cierra en 'generate_title')
+  generate_title: 'post_note',
+  // placa/pre-publish: cierra en 'generate_flyer', antes de 'publish'
+  generate_flyer: 'pre_publish',
+};
+
 // Alert keywords: configurable per tenant via settings table
 async function getAlertKeywords(tenantId: string): Promise<string[]> {
   try {
@@ -64,6 +80,30 @@ async function getAlertKeywords(tenantId: string): Promise<string[]> {
     return [];
   }
 }
+
+// ---------------------------------------------------------------------------
+// F4.2 — ALCANCE DE ESTE ARCHIVO (decisión documentada en
+// docs/auditoria-legacy-pipeline.md §1.4):
+//
+// `AutoPipeline` NO es borrable directo: `jobSchedulerService` lo instancia
+// para correr los scheduled jobs (`/api/jobs` + ScheduledJobsPage), que son
+// una feature viva conservada por la auditoría — tienen job_executions,
+// notificaciones, límites de plan (maxScheduledJobs) y usage tracking
+// propios que el pipeline unificado de transmisiones no reemplaza 1:1
+// (detectLiveStream+retry con backoff y la semántica `pipelineConfig` del
+// job no existen en transmissionScheduler).
+//
+// Por eso este archivo queda SOLO como runtime de scheduled jobs:
+//   - Su superficie manual (POST /api/pipeline/*, monolito App.tsx,
+//     PipelineProvider + polling) fue eliminada en F4.2.
+//   - Su trigger de agentes via `node_order` (pipeline_configs) fue
+//     reemplazado en F4.3 por hook points del pipeline unificado
+//     (`JOB_STEP_TO_AGENT_HOOK` + agentHookService).
+//
+// Si en una época futura los scheduled jobs migran al pipeline unificado
+// (transmissionSchedulerService + transmissionService), este archivo se
+// borra completo junto con jobSchedulerService.startJob/stopJob.
+// ---------------------------------------------------------------------------
 
 /**
  * Clase principal del pipeline autónomo.
@@ -374,7 +414,11 @@ class AutoPipeline {
     const isDiarized = (result.speakerCount ?? 0) > 0;
 
     // Persist in DB
-    const dbTranscription = await createTranscription({
+    // F4.2/F4.3 — el emit global "history-new-transcription" fue retirado:
+    // su único consumidor (pestaña History) murió con la UI legacy y un
+    // broadcast sin room filtrado era un leak cross-tenant del texto
+    // transcrito.
+    await createTranscription({
       text: result.text,
       source: "pipeline",
       durationSeconds: this.config.segmentDuration,
@@ -382,7 +426,6 @@ class AutoPipeline {
       speakerCount: result.speakerCount,
       provider: result.provider,
     });
-    this.io.emit("history-new-transcription", dbTranscription);
 
     this.emit("detail", {
       step: "capturing", sub: "transcription_done",
@@ -582,34 +625,15 @@ class AutoPipeline {
   }
 
   /**
-   * Gets custom agents that should run after a specific built-in step.
+   * F4.3 — agentes del tenant para el hook que mapea este subpaso legacy.
+   * Antes leía `pipeline_configs.node_order` (editor de nodos, retirado):
+   * ahora pasa por `agentHookService` con `tenant_id` siempre en la query.
    */
   private async getAgentsAfterStep(step: string): Promise<CustomAgent[]> {
     try {
-      const config = await getActivePipelineConfig() as { node_order?: string[] } | null;
-      if (!config || !config.node_order) return [];
-
-      const order = config.node_order as string[];
-      const agents: CustomAgent[] = [];
-
-      // Find the step index, then collect consecutive agent_ nodes after it
-      const stepIdx = order.indexOf(step);
-      if (stepIdx === -1) return [];
-
-      for (let i = stepIdx + 1; i < order.length; i++) {
-        const nodeId = order[i];
-        if (nodeId.startsWith('agent_')) {
-          const agentId = nodeId.replace('agent_', '');
-          const agent = await getAgent(agentId) as CustomAgent | null;
-          if (agent && agent.is_enabled) {
-            agents.push(agent);
-          }
-        } else {
-          break; // Stop at next built-in step
-        }
-      }
-
-      return agents;
+      const hook = JOB_STEP_TO_AGENT_HOOK[step];
+      if (!hook) return [];
+      return await agentHookStore.listEnabledForHook(this.tenantId, hook);
     } catch (error) {
       console.error("[Pipeline] Error loading agents:", (error as Error).message);
       return [];
@@ -634,13 +658,6 @@ class AutoPipeline {
         icon: "brain",
       });
 
-      // Emit node status for editor visualization
-      this.io.emit("pipeline-node-status", {
-        nodeId: `agent_${agent.id}`,
-        status: "running",
-        timestamp: new Date().toISOString(),
-      });
-
       try {
         const result = await executeAgent(agent, {
           nodeId: `agent_${agent.id}`,
@@ -655,24 +672,12 @@ class AutoPipeline {
           message: `✅ Agente "${agent.name}" completado (${result.executionTimeMs}ms, ${result.provider})`,
           icon: "check",
         });
-
-        this.io.emit("pipeline-node-status", {
-          nodeId: `agent_${agent.id}`,
-          status: "completed",
-          timestamp: new Date().toISOString(),
-        });
       } catch (error) {
         const err = error as Error;
         this.emit("detail", {
           step: "agent", sub: agent.id,
           message: `⚠️ Error en agente "${agent.name}": ${err.message}`,
           icon: "warning",
-        });
-
-        this.io.emit("pipeline-node-status", {
-          nodeId: `agent_${agent.id}`,
-          status: "error",
-          timestamp: new Date().toISOString(),
         });
         // Continue with current context unchanged
       }

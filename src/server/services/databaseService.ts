@@ -16,7 +16,6 @@ import {
   transcriptions,
   businessAssets,
   customAgents,
-  pipelineConfigs,
 } from "../db/schema/index.js";
 import { eq, and, desc, sql, like } from "drizzle-orm";
 import { encrypt, decrypt } from "./encryptionService.js";
@@ -761,10 +760,13 @@ export async function createAgent(
 }
 
 export async function getAgent(id: string, tenantId?: string): Promise<unknown> {
+  // F4.3 — tenant_id siempre en el WHERE: un id ajeno devuelve null, nunca
+  // la fila (antes el parámetro existía pero no se filtraba).
+  const tid = tenantId ?? getSystemTenantId();
   const rows = await db
     .select()
     .from(customAgents)
-    .where(eq(customAgents.id, id))
+    .where(and(eq(customAgents.id, id), eq(customAgents.tenantId, tid)))
     .limit(1);
   return rows[0] ? mapAgent(rows[0]) : null;
 }
@@ -798,19 +800,22 @@ export async function updateAgent(id: string, data: Record<string, unknown>, ten
 
   updateData.updatedAt = new Date();
 
+  const tid = tenantId ?? getSystemTenantId();
   const rows = await db
     .update(customAgents)
     .set(updateData)
-    .where(eq(customAgents.id, id))
+    .where(and(eq(customAgents.id, id), eq(customAgents.tenantId, tid)))
     .returning();
 
   return rows[0] ? mapAgent(rows[0]) : null;
 }
 
-export async function deleteAgent(id: string): Promise<boolean> {
+export async function deleteAgent(id: string, tenantId?: string): Promise<boolean> {
+  // F4.3 — el delete también filtra por tenant_id.
+  const tid = tenantId ?? getSystemTenantId();
   const result = await db
     .delete(customAgents)
-    .where(eq(customAgents.id, id))
+    .where(and(eq(customAgents.id, id), eq(customAgents.tenantId, tid)))
     .returning({ id: customAgents.id });
   return result.length > 0;
 }
@@ -829,63 +834,6 @@ function mapAgent(row: typeof customAgents.$inferSelect): unknown {
     max_tokens: row.maxTokens,
     tools: Array.isArray(row.tools) ? row.tools : [],
     template_id: row.templateId ?? null,
-    created_at: row.createdAt?.toISOString(),
-    updated_at: row.updatedAt?.toISOString(),
-  };
-}
-
-// ---------------------------------------------------------------------------
-// Pipeline Config
-// ---------------------------------------------------------------------------
-
-export async function getActivePipelineConfig(tenantId?: string): Promise<unknown> {
-  const tid = tenantId ?? getSystemTenantId();
-  const rows = await db
-    .select()
-    .from(pipelineConfigs)
-    .where(and(eq(pipelineConfigs.tenantId, tid), eq(pipelineConfigs.isActive, true)))
-    .limit(1);
-  return rows[0] ? mapPipelineConfig(rows[0]) : null;
-}
-
-export async function savePipelineConfig(
-  config: { id?: string; name?: string; node_order: string[] },
-  tenantId?: string,
-): Promise<unknown> {
-  const tid = tenantId ?? getSystemTenantId();
-  const name = config.name ?? "Default Pipeline";
-
-  await db
-    .insert(pipelineConfigs)
-    .values({
-      ...(config.id ? { id: config.id } : {}),
-      tenantId: tid,
-      name,
-      nodeOrder: config.node_order,
-      isActive: true,
-    })
-    .onConflictDoUpdate({
-      target: [pipelineConfigs.id],
-      set: { name, nodeOrder: config.node_order, updatedAt: new Date() },
-    });
-
-  return getActivePipelineConfig(tenantId);
-}
-
-export async function resetPipelineConfig(tenantId?: string): Promise<null> {
-  const tid = tenantId ?? getSystemTenantId();
-  await db
-    .delete(pipelineConfigs)
-    .where(and(eq(pipelineConfigs.tenantId, tid), eq(pipelineConfigs.name, "default")));
-  return null;
-}
-
-function mapPipelineConfig(row: typeof pipelineConfigs.$inferSelect): unknown {
-  return {
-    id: row.id,
-    name: row.name,
-    node_order: Array.isArray(row.nodeOrder) ? row.nodeOrder : [],
-    is_active: row.isActive,
     created_at: row.createdAt?.toISOString(),
     updated_at: row.updatedAt?.toISOString(),
   };

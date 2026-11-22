@@ -310,21 +310,54 @@ export interface NewsGenerationOptions {
   usageContext?: AiUsageContext;
 }
 
-// Webhook settings
+// Webhook settings — F4.2: las 3 keys de los botones manuales murieron con
+// routes/generate.ts; sólo `webhook_pipeline` sigue viva (publishService +
+// AutoPipeline de scheduled jobs).
 export interface WebhookSettings {
   webhook_pipeline: string;
-  webhook_nuevo_boton: string;
-  webhook_viejo_boton: string;
-  webhook_tercer_boton: string;
 }
 
 // Pipeline Editor & Custom Agents
+//
+// F4.3 — hooks del pipeline unificado. `after_step` ya no es un nodo del
+// editor (muerto en F4.2): es el hook point donde corre el agente.
+export const AGENT_HOOKS = ['post_analysis', 'post_note', 'pre_publish'] as const;
+export type AgentHook = (typeof AGENT_HOOKS)[number];
+
+/**
+ * Nodos legacy del editor → hook equivalente. Los agentes existentes con
+ * `after_step` viejo reviven en el hook que mejor mapea su posición —
+ * `normalizeAgentHook` es la única vía de interpretación (routes + runner).
+ */
+export const AGENT_HOOK_ALIASES: Record<AgentHook, readonly string[]> = {
+  post_analysis: ['post_analysis', 'capture', 'transcribe', 'analyze', 'insights', 'search'],
+  post_note: ['post_note', 'generate_news', 'generate_title'],
+  pre_publish: ['pre_publish', 'generate_flyer', 'publish'],
+};
+
+/**
+ * `value` → hook canónico o null. Los labels de UI y la validación del
+ * POST /api/agents pasan por acá — nunca comparar strings sueltos.
+ */
+export function normalizeAgentHook(value: unknown): AgentHook | null {
+  if (typeof value !== 'string') return null;
+  for (const hook of AGENT_HOOKS) {
+    if (AGENT_HOOK_ALIASES[hook].includes(value)) return hook;
+  }
+  return null;
+}
+
 export interface CustomAgent {
   id: string;
   name: string;
   description: string;
   system_prompt: string;
   position: number;
+  /**
+   * Hook point del pipeline unificado donde corre el agente
+   * (`post_analysis` | `post_note` | `pre_publish`). Filas viejas pueden
+   * traer nombres de nodo legacy — `normalizeAgentHook` los interpreta.
+   */
   after_step: string;
   is_enabled: boolean;
   ai_provider: 'auto' | 'deepseek' | 'gemini';
@@ -332,27 +365,6 @@ export interface CustomAgent {
   max_tokens: number;
   tools: string[];
   template_id: string | null;
-  created_at?: string;
-  updated_at?: string;
-}
-
-export interface PipelineNodeDefinition {
-  id: string;
-  type: 'builtin' | 'agent';
-  name: string;
-  description: string;
-  icon: string;
-  inputType: string;
-  outputType: string;
-  configurable: boolean;
-  agent?: CustomAgent;
-}
-
-export interface PipelineConfigData {
-  id: string;
-  name: string;
-  node_order: string[];
-  is_active: boolean;
   created_at?: string;
   updated_at?: string;
 }
@@ -380,20 +392,6 @@ export interface AgentOutput {
   executionTimeMs: number;
   provider: string;
 }
-
-export const BUILTIN_NODES: PipelineNodeDefinition[] = [
-  { id: 'capture', type: 'builtin', name: 'Captura de Audio', description: 'yt-dlp + ffmpeg', icon: '🎤', inputType: 'stream_url', outputType: 'audio_file', configurable: false },
-  { id: 'transcribe', type: 'builtin', name: 'Transcripción', description: 'Whisper (Python)', icon: '🧠', inputType: 'audio_file', outputType: 'text', configurable: false },
-  { id: 'analyze', type: 'builtin', name: 'Análisis de Temas', description: 'Segmentación con IA', icon: '🔍', inputType: 'text', outputType: 'segments', configurable: false },
-  { id: 'insights', type: 'builtin', name: 'Extracción de Insights', description: 'Personas, datos, queries', icon: '💡', inputType: 'text', outputType: 'insights', configurable: false },
-  { id: 'search', type: 'builtin', name: 'Investigación Web', description: 'Gemini Grounded Search', icon: '🌐', inputType: 'insights', outputType: 'search_results', configurable: false },
-  { id: 'generate_news', type: 'builtin', name: 'Generación de Nota', description: 'DeepSeek/Gemini', icon: '✍️', inputType: 'search_results', outputType: 'news_content', configurable: false },
-  { id: 'generate_title', type: 'builtin', name: 'Generación de Título', description: 'IA periodística', icon: '📰', inputType: 'news_content', outputType: 'titled_content', configurable: false },
-  { id: 'generate_flyer', type: 'builtin', name: 'Creación de Placa', description: 'Nano Banana 2 + overlay', icon: '🖼️', inputType: 'titled_content', outputType: 'flyer', configurable: false },
-  { id: 'publish', type: 'builtin', name: 'Publicación', description: 'Multi-plataforma', icon: '📤', inputType: 'flyer', outputType: 'published', configurable: false },
-];
-
-export const DEFAULT_NODE_ORDER = ['capture', 'transcribe', 'analyze', 'insights', 'search', 'generate_news', 'generate_title', 'generate_flyer', 'publish'];
 
 // Diarization
 export interface Utterance {
