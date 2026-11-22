@@ -448,6 +448,86 @@ describe('ventanas de 60s → live_chat_segment_stats', () => {
     await expect(service.stopForTransmission(TENANT_A, TX_A)).resolves.toBeUndefined();
   });
 
+  it('un mensaje duplicado NO cuenta en las stats de ventana (review: dedupe-counting)', async () => {
+    const { service, store, ctx } = await startedWithChat();
+
+    // Mismo externalId emitido dos veces (restart del ingester / backlog
+    // re-entregado): el segundo insert es 'duplicate' y NO debe sumar al
+    // tracker — antes del fix inflaba msg_count y podía fabricar spikes.
+    await ctx.emit({
+      externalId: 'dup-1',
+      author: 'Ana',
+      text: 'gol',
+      sentAt: new Date(T0 + 1_000),
+    });
+    await ctx.emit({
+      externalId: 'dup-1',
+      author: 'Ana',
+      text: 'gol',
+      sentAt: new Date(T0 + 1_000),
+    });
+    await ctx.emit({
+      externalId: 'nuevo-1',
+      author: 'Bob',
+      text: 'groso',
+      sentAt: new Date(T0 + 2_000),
+    });
+    await emitWindow(ctx, 1, 1); // fuerza flush de la ventana 0
+    await service.stopForTransmission(TENANT_A, TX_A);
+
+    // Persisten 3 mensajes únicos (dup-1 una sola vez + nuevo-1 + el de w1).
+    expect(store.messages).toHaveLength(3);
+    const w0 = store.stats.find((s) => s.windowStartMs === 0)!;
+    expect(w0.msgCount).toBe(2); // dup-1 + nuevo-1, no 3
+    expect(w0.uniqueAuthors).toBe(2);
+  });
+
+  it('mensajes fuera de cobertura (sentAt previo al arranque o ventana cerrada) no se cuentan', async () => {
+    const { factory, instances } = makeFakeIngesterFactory();
+    const factories = { ...nullFactories(), youtube: factory };
+    // La tx empezó hace 5 min: el tracker cubre desde la ventana 5.
+    const { service, store } = makeService({
+      factories,
+      now: () => T0 + 5 * WINDOW,
+    });
+    await service.startForTransmission({
+      tenantId: TENANT_A,
+      transmissionId: TX_A,
+      streamUrl: 'https://www.youtube.com/watch?v=abc123XYZ09',
+      startedAt: new Date(T0),
+    });
+    const ctx = instances[0].ctx!;
+
+    // Backlog re-entregado con sentAt anterior a la cobertura → descartado
+    // de stats (la ventana 5 NO debe inflarse con mensajes de la 0).
+    await ctx.emit({
+      externalId: 'old-1',
+      author: 'Ana',
+      text: 'viejo',
+      sentAt: new Date(T0 + 1_000), // ventana 0 < cobertura (5)
+    });
+    await ctx.emit({
+      externalId: 'now-1',
+      author: 'Ana',
+      text: 'actual',
+      sentAt: new Date(T0 + 5 * WINDOW + 1_000),
+    });
+    await ctx.emit({
+      externalId: 'now-2',
+      author: 'Bob',
+      text: 'siguiente',
+      sentAt: new Date(T0 + 6 * WINDOW),
+    });
+    await service.stopForTransmission(TENANT_A, TX_A);
+
+    // Todos los mensajes persisten en live_chat_messages (dato honesto)…
+    expect(store.messages).toHaveLength(3);
+    // …pero la ventana 5 sólo cuenta lo suyo; la 0 jamás se flusheó.
+    expect(store.stats.find((s) => s.windowStartMs === 0)).toBeUndefined();
+    const w5 = store.stats.find((s) => s.windowStartMs === 5 * WINDOW)!;
+    expect(w5.msgCount).toBe(1);
+  });
+
   it('recordChatWindowStats (API manual) computa y persiste una ventana', async () => {
     const { service, store } = makeService({});
     const messages = Array.from({ length: 8 }, (_, i) => ({

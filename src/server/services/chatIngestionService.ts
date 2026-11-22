@@ -335,6 +335,12 @@ interface ChatWindowTracker {
   note(offsetMs: number, msg: { author: string | null; authorId: string | null; text: string }): void;
   /** Flushea la ventana abierta actual (stop) — await-able, nunca lanza. */
   flushOpen(): Promise<void>;
+  /**
+   * Mensajes descartados por llegar fuera de cobertura: offset anterior al
+   * arranque del tracker o a una ventana ya flusheada (reentrega tardía).
+   * Contador observability — se loguea en `stopForTransmission`.
+   */
+  readonly droppedLate: number;
 }
 
 /**
@@ -362,6 +368,7 @@ function createWindowTracker(opts: TrackerOpts): ChatWindowTracker {
   let maxIdx: number | null = null;
   const accums = new Map<number, WindowAccum>();
   let chain: Promise<void> = Promise.resolve();
+  let droppedLateCount = 0;
 
   function getAccum(idx: number): WindowAccum {
     let a = accums.get(idx);
@@ -396,9 +403,19 @@ function createWindowTracker(opts: TrackerOpts): ChatWindowTracker {
   }
 
   return {
+    get droppedLate() {
+      return droppedLateCount;
+    },
+
     note(offsetMs, msg) {
-      let idx = Math.floor(Math.max(0, offsetMs) / windowMs);
-      if (idx < coverageStartIdx) idx = coverageStartIdx;
+      const idx = Math.floor(Math.max(0, offsetMs) / windowMs);
+      // Fuera de cobertura real (previo al arranque del tracker) o de una
+      // ventana ya flusheada (reentrega tardía): contarlo sería mentira en
+      // el baseline — se descarta y se contabiliza.
+      if (idx < coverageStartIdx || idx <= flushedThrough) {
+        droppedLateCount += 1;
+        return;
+      }
       const a = getAccum(idx);
       a.msgCount += 1;
       const key = authorKeyOf({ author: msg.author, authorId: msg.authorId });
@@ -545,7 +562,7 @@ export function createChatIngestionService(deps: ChatIngestionServiceDeps = {}) 
         const offsetMs = startedAt
           ? Math.max(0, Math.round(sentAt.getTime() - startedAt.getTime()))
           : null;
-        await store.insertMessage({
+        const insertResult = await store.insertMessage({
           tenantId,
           transmissionId,
           platform: kind,
@@ -557,7 +574,10 @@ export function createChatIngestionService(deps: ChatIngestionServiceDeps = {}) 
           receivedAt: new Date(now()),
           offsetMs,
         });
-        if (tracker && offsetMs !== null) {
+        // Sólo cuentan los mensajes NUEVOS: un 'duplicate' (reentrega de la
+        // plataforma o restart del ingester) ya fue contado por quien lo
+        // insertó — contarlo de nuevo inflaría msg_count y fabricar spikes.
+        if (insertResult === 'inserted' && tracker && offsetMs !== null) {
           tracker.note(offsetMs, {
             author: msg.author ?? null,
             authorId: msg.authorId ?? null,
@@ -728,6 +748,13 @@ export function createChatIngestionService(deps: ChatIngestionServiceDeps = {}) 
           tenantId,
           transmissionId,
           err,
+        });
+      }
+      if (tracked.tracker.droppedLate > 0) {
+        log.debug('[chat] mensajes fuera de cobertura descartados', {
+          tenantId,
+          transmissionId,
+          droppedLate: tracked.tracker.droppedLate,
         });
       }
     }
