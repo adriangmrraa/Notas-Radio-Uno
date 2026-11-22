@@ -13,6 +13,7 @@
  */
 import type {
   ChatIngestionStore,
+  ChatMessageRow,
   ChatWindowStatsRow,
   InsertChatResult,
   NewChatMessage,
@@ -94,6 +95,33 @@ export function createMemoryChatStore(): MemoryChatStore {
         }))
         .sort((a, b) => b.windowStartMs - a.windowStartMs)
         .slice(0, opts?.limit ?? 60);
+    },
+
+    async listMessages(
+      tenantId: string,
+      transmissionId: string,
+      opts?: { limit?: number; before?: Date },
+    ): Promise<ChatMessageRow[]> {
+      // Misma forma que la query drizzle: filtro tenant+tx, cursor `before`
+      // por sent_at, DESC con limit (el router invierte para ASC).
+      return messages
+        .filter(
+          (m) =>
+            m.tenantId === tenantId &&
+            m.transmissionId === transmissionId &&
+            (opts?.before === undefined || m.sentAt < opts.before),
+        )
+        .map((m) => ({
+          platform: m.platform,
+          externalId: m.externalId,
+          author: m.author,
+          authorId: m.authorId,
+          text: m.text,
+          sentAt: m.sentAt,
+          offsetMs: m.offsetMs,
+        }))
+        .sort((a, b) => b.sentAt.getTime() - a.sentAt.getTime())
+        .slice(0, opts?.limit ?? 100);
     },
   };
 }

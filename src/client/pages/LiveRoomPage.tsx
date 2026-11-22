@@ -29,7 +29,9 @@ import { EmptyState, ErrorState, LoadingState } from '../components/feedback';
 import { classifyError, type AsyncError } from '../lib/errors';
 import { useTransmissionEvents } from '../hooks/useTransmissionEvents';
 import { useToast } from '../components/ui/use-toast';
+import { useLiveChat } from '../hooks/useLiveChat';
 import { LiveTimeline, formatMs } from '../components/live/LiveTimeline';
+import { LiveChatPanel } from '../components/live/LiveChatPanel';
 import { LiveClipsPanel } from '../components/live/LiveClipsPanel';
 import type { LiveRoomMarkResult, LiveRoomState } from '../../shared/types';
 
@@ -150,6 +152,8 @@ function LiveRoom({ transmissionId }: { transmissionId: string }) {
     const [noteOpen, setNoteOpen] = useState(false);
     const [noteTitle, setNoteTitle] = useState('');
     const [nowMs, setNowMs] = useState(0);
+    // F1.5: chat en vivo — historial REST + batches `live_chat` por socket.
+    const chat = useLiveChat(transmissionId);
 
     const load = useCallback(async () => {
         try {
@@ -448,11 +452,24 @@ function LiveRoom({ transmissionId }: { transmissionId: string }) {
                     </h3>
                     <LiveTimeline items={room.timeline} />
                 </section>
-                <LiveClipsPanel
-                    moments={room.moments}
-                    clips={room.clips}
-                    people={room.people}
-                />
+                <div className="space-y-5">
+                    <LiveChatPanel
+                        messages={chat.messages}
+                        msgsPerMin={chat.msgsPerMin}
+                        spikeActive={chat.spikeActive}
+                        lastSpike={chat.lastSpike}
+                        platform={chat.platform}
+                        supported={chat.supported}
+                        loading={chat.loading}
+                        error={chat.error}
+                        isLive={isLive}
+                    />
+                    <LiveClipsPanel
+                        moments={room.moments}
+                        clips={room.clips}
+                        people={room.people}
+                    />
+                </div>
             </div>
         </div>
     );

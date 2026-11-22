@@ -2,6 +2,7 @@
  * live.ts — API de la Sala "En vivo" (PD-05). Montado en /api/live.
  *
  *   GET    /transmissions/:id        → estado completo de la sala.
+ *   GET    /transmissions/:id/chat   → historial del chat en vivo (F1.5).
  *   POST   /transmissions/:id/mark   → mark manual (clip de ventana / nota).
  *   POST   /transmissions/:id/stop   → finalizar la transmisión (vía FSM).
  *
@@ -15,8 +16,15 @@
  */
 import { Router, type Request, type Response } from 'express';
 
+import type { LiveChatHistory } from '../../shared/types.js';
 import { requireAuth } from '../middleware/auth.js';
 import { AppError } from '../lib/errors.js';
+import { detectStreamSource } from '../lib/streamSources.js';
+import {
+    CHAT_INGESTERS,
+    createDrizzleChatStore,
+    type ChatIngestionStore,
+} from '../services/chatIngestionService.js';
 import {
     createDrizzleLiveRoomStore,
     createManualMark,
@@ -44,6 +52,8 @@ export const liveRouteDeps: {
     store?: LiveRoomStore;
     transition?: TransitionRunner;
     now?: () => Date;
+    /** Store de chat (F1.5) — para el historial GET /transmissions/:id/chat. */
+    chatStore?: ChatIngestionStore;
 } = {};
 
 // ------------------------------------------------------------------
@@ -67,6 +77,105 @@ liveRouter.get(
         } catch (error) {
             console.error('[Live] Error al obtener la sala:', error);
             res.status(500).json({ error: 'Error al obtener la sala en vivo' });
+        }
+    },
+);
+
+// ------------------------------------------------------------------
+// GET /api/live/transmissions/:id/chat — historial del chat en vivo (F1.5).
+//   Query: limit (1..500, default 100), before (ISO sent_at — cursor hacia
+//   atrás para "cargar más viejos").
+//
+//   Devuelve los últimos `limit` mensajes ASC + metadatos de soporte:
+//   `chat.supported=false` cuando la fuente no tiene ingester (upload/hls/
+//   kick) — la sala muestra el estado vacío honesto en vez de una lista
+//   vacía ambigua. Transmisión ajena al tenant ⇒ 404, mismo criterio que
+//   el resto del router.
+// ------------------------------------------------------------------
+const CHAT_HISTORY_DEFAULT_LIMIT = 100;
+const CHAT_HISTORY_MAX_LIMIT = 500;
+
+liveRouter.get(
+    '/transmissions/:id/chat',
+    requireAuth,
+    async (req: Request, res: Response) => {
+        try {
+            const tenantId = req.auth!.tenantId;
+            const store = liveRouteDeps.store ?? createDrizzleLiveRoomStore();
+
+            const transmission = await store.findTransmission(
+                tenantId,
+                req.params.id,
+            );
+            if (!transmission) {
+                res.status(404).json({ error: 'Transmisión no encontrada' });
+                return;
+            }
+
+            let limit = CHAT_HISTORY_DEFAULT_LIMIT;
+            if (req.query.limit !== undefined) {
+                const n = Number(req.query.limit);
+                if (!Number.isInteger(n) || n < 1 || n > CHAT_HISTORY_MAX_LIMIT) {
+                    res.status(400).json({
+                        error: `limit tiene que ser un entero entre 1 y ${CHAT_HISTORY_MAX_LIMIT}`,
+                    });
+                    return;
+                }
+                limit = n;
+            }
+
+            let before: Date | undefined;
+            if (req.query.before !== undefined) {
+                const d = new Date(String(req.query.before));
+                if (Number.isNaN(d.getTime())) {
+                    res.status(400).json({
+                        error: 'before tiene que ser una fecha ISO válida',
+                    });
+                    return;
+                }
+                before = d;
+            }
+
+            const chatStore =
+                liveRouteDeps.chatStore ?? createDrizzleChatStore();
+            // limit+1: una fila extra marca si queda historial más viejo.
+            const rows = await chatStore.listMessages(
+                tenantId,
+                transmission.id,
+                { limit: limit + 1, before },
+            );
+            const hasMore = rows.length > limit;
+            const slice = rows.slice(0, limit);
+
+            // `platform` sale del registry único (misma detección que la
+            // ingesta): una URL de Twitch jamás se reporta como otra cosa.
+            const platform = detectStreamSource(
+                transmission.streamUrl ?? '',
+            ).kind;
+
+            const body: LiveChatHistory = {
+                // El store devuelve DESC (últimos N); el panel lee ASC.
+                messages: slice
+                    .map((m) => ({
+                        platform: m.platform,
+                        externalId: m.externalId,
+                        author: m.author,
+                        authorId: m.authorId,
+                        text: m.text,
+                        sentAt: m.sentAt.toISOString(),
+                        offsetMs: m.offsetMs,
+                    }))
+                    .reverse(),
+                chat: {
+                    platform,
+                    supported: CHAT_INGESTERS[platform] !== null,
+                },
+                hasMore,
+            };
+            res.json(body);
+        } catch (error) {
+            console.error('[Live] Error al obtener el chat:', error);
+            res.status(500).json({ error: 'Error al obtener el chat en vivo' });
         }
     },
 );

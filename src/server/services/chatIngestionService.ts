@@ -26,9 +26,24 @@
  * Dedupe: `external_id` de plataforma + índice único
  * (transmission_id, platform, external_id) — el polling repite páginas y el
  * segundo insert devuelve 'duplicate' sin error.
+ *
+ * Emisión socket (F1.5): cada mensaje NUEVO persistido también encola un
+ * batch `live_chat` hacia los rooms `transmission:{id}` + `tenant:{id}` —
+ * nunca un emit por mensaje: el servicio agrupa la ráfaga del poll en una
+ * ventana corta (`chatBatchMs`, default 1.5s) con cap por emit
+ * (`chatBatchMax`). Cuando el detector marca spike en una ventana cerrada
+ * se emite `live_chat_spike` por los mismos rooms. Los duplicados NO se
+ * reemiten (ya viajaron cuando se insertaron). `initChatIngestionService`
+ * recibe el `io` del proceso — mismo patrón `ioRef` que liveAlertsService.
  */
-import { and, desc, eq } from 'drizzle-orm';
+import { and, desc, eq, lt } from 'drizzle-orm';
+import type { Server } from 'socket.io';
 
+import type {
+  LiveChatBatchEvent,
+  LiveChatMessage,
+  LiveChatSpikeEvent,
+} from '../../shared/types.js';
 import { db, type Database } from '../db/index.js';
 import {
   liveChatMessages,
@@ -199,6 +214,17 @@ export interface NewChatWindowStats {
   zScore: number | null;
 }
 
+/** Fila de `live_chat_messages` para el historial de la Live Room (F1.5). */
+export interface ChatMessageRow {
+  platform: string;
+  externalId: string | null;
+  author: string | null;
+  authorId: string | null;
+  text: string;
+  sentAt: Date;
+  offsetMs: number | null;
+}
+
 export interface ChatIngestionStore {
   /**
    * Inserta un mensaje; 'duplicate' cuando el índice único
@@ -214,6 +240,16 @@ export interface ChatIngestionStore {
     transmissionId: string,
     opts?: { limit?: number },
   ): Promise<ChatWindowStatsRow[]>;
+  /**
+   * Historial del chat de una transmisión — más reciente primero (DESC por
+   * sent_at). `before` es el cursor de paginación hacia atrás (mensajes con
+   * sent_at < before). TODAS las queries filtran tenant.
+   */
+  listMessages(
+    tenantId: string,
+    transmissionId: string,
+    opts?: { limit?: number; before?: Date },
+  ): Promise<ChatMessageRow[]>;
 }
 
 /** Implementación drizzle — todas las queries filtran por tenant_id. */
@@ -281,6 +317,30 @@ export function createDrizzleChatStore(executor: Database = db): ChatIngestionSt
         .orderBy(desc(liveChatSegmentStats.windowStartMs))
         .limit(opts?.limit ?? 60);
       return rows;
+    },
+
+    async listMessages(tenantId, transmissionId, opts) {
+      return executor
+        .select({
+          platform: liveChatMessages.platform,
+          externalId: liveChatMessages.externalId,
+          author: liveChatMessages.author,
+          authorId: liveChatMessages.authorId,
+          text: liveChatMessages.text,
+          sentAt: liveChatMessages.sentAt,
+          offsetMs: liveChatMessages.offsetMs,
+        })
+        .from(liveChatMessages)
+        .where(
+          and(
+            eq(liveChatMessages.tenantId, tenantId),
+            eq(liveChatMessages.transmissionId, transmissionId),
+            ...(opts?.before ? [lt(liveChatMessages.sentAt, opts.before)] : []),
+          ),
+        )
+        // sent_at + id como tiebreaker estable para páginas consecutivas.
+        .orderBy(desc(liveChatMessages.sentAt), desc(liveChatMessages.id))
+        .limit(opts?.limit ?? 100);
     },
   };
 }
@@ -464,6 +524,21 @@ export interface ChatIngestionServiceDeps {
   featureOpts?: FeatureOptions;
   /** `false` desactiva toda la ingesta (equivale a CHAT_INGESTION_ENABLED=0). */
   enabled?: boolean;
+  /**
+   * Emisor del evento `live_chat` (F1.5) — en prod el `io` real vía
+   * `initChatIngestionService`; en tests, un stub. Rooms:
+   * `transmission:{id}` + `tenant:{id}`.
+   */
+  emitChatBatch?: (event: LiveChatBatchEvent) => void;
+  /** Emisor del evento `live_chat_spike` (F1.5) — mismos rooms. */
+  emitChatSpike?: (event: LiveChatSpikeEvent) => void;
+  /**
+   * Ventana de batching del emit `live_chat` en ms: la ráfaga de mensajes
+   * de un poll se agrupa en UN emit. Default 1_500.
+   */
+  chatBatchMs?: number;
+  /** Cap de mensajes por emit — una ráfaga gigante se parte. Default 200. */
+  chatBatchMax?: number;
 }
 
 interface ActiveChat {
@@ -475,6 +550,42 @@ interface ActiveChat {
 
 const errMsg = (err: unknown): string =>
   err instanceof Error ? err.message : String(err);
+
+// ─── Emisión socket (F1.5) ──────────────────────────────────────────────────
+
+/**
+ * `io` del proceso — mismo patrón `ioRef` que `initLiveAlertsService`. Se
+ * lee en el momento del emit, no al crear el servicio: el singleton del
+ * módulo queda listo antes de que index.ts lo inicialice.
+ */
+let ioRef: Server | null = null;
+
+export function initChatIngestionService(io: Server): void {
+  ioRef = io;
+}
+
+/** Rooms destino de los eventos de chat — mismo fanout que `transmission:status`. */
+function emitToChatRooms(event: LiveChatBatchEvent | LiveChatSpikeEvent, name: string): void {
+  ioRef
+    ?.to(`transmission:${event.transmissionId}`)
+    .to(`tenant:${event.tenantId}`)
+    .emit(name, event);
+}
+
+// Batching del evento `live_chat`: los mensajes nuevos de un poll del
+// ingester llegan en ráfaga (ctx.emit por mensaje); una ventana corta los
+// agrupa en UN emit — el panel se siente en vivo sin un emit por mensaje.
+const DEFAULT_CHAT_BATCH_MS = 1_500;
+const DEFAULT_CHAT_BATCH_MAX = 200;
+
+/** Batch pendiente de emitir para una transmisión activa. */
+interface PendingChatBatch {
+  tenantId: string;
+  transmissionId: string;
+  platform: string;
+  messages: LiveChatMessage[];
+  timer: ReturnType<typeof setTimeout> | null;
+}
 
 // ─── Servicio ───────────────────────────────────────────────────────────────
 
@@ -490,6 +601,15 @@ export function createChatIngestionService(deps: ChatIngestionServiceDeps = {}) 
   const featureOpts = deps.featureOpts ?? {};
   const baselineWindowSize = spikeOpts.baselineWindowSize ?? 5;
 
+  const emitChatBatch =
+    deps.emitChatBatch ??
+    ((evt: LiveChatBatchEvent) => emitToChatRooms(evt, 'live_chat'));
+  const emitChatSpike =
+    deps.emitChatSpike ??
+    ((evt: LiveChatSpikeEvent) => emitToChatRooms(evt, 'live_chat_spike'));
+  const chatBatchMs = Math.max(0, deps.chatBatchMs ?? DEFAULT_CHAT_BATCH_MS);
+  const chatBatchMax = Math.max(1, deps.chatBatchMax ?? DEFAULT_CHAT_BATCH_MAX);
+
   const ingesterDeps: ChatIngesterDeps = {
     fetchImpl: deps.fetchImpl,
     sleep: deps.sleep,
@@ -504,9 +624,68 @@ export function createChatIngestionService(deps: ChatIngestionServiceDeps = {}) 
     string,
     { tracker: ChatWindowTracker; tenantId: string; transmissionId: string }
   >();
+  /** key → batch `live_chat` pendiente de emitir. */
+  const pendingBatches = new Map<string, PendingChatBatch>();
 
   const txKey = (tenantId: string, transmissionId: string) =>
     `${tenantId}:${transmissionId}`;
+
+  /**
+   * Emite el batch `live_chat` pendiente de una transmisión (si hay) y
+   * limpia su estado. Se llama al vencer la ventana corta, al llegar al
+   * cap y en stop. Fire-and-forget: un fallo del emit se loguea, nunca
+   * rompe la ingesta.
+   */
+  function flushPendingChat(key: string): void {
+    const pending = pendingBatches.get(key);
+    if (!pending) return;
+    if (pending.timer !== null) {
+      clearTimeout(pending.timer);
+      pending.timer = null;
+    }
+    pendingBatches.delete(key);
+    if (pending.messages.length === 0) return;
+    try {
+      emitChatBatch({
+        transmissionId: pending.transmissionId,
+        tenantId: pending.tenantId,
+        platform: pending.platform,
+        messages: pending.messages,
+      });
+    } catch (err) {
+      log.warn('[chat] emisión live_chat falló', {
+        tenantId: pending.tenantId,
+        transmissionId: pending.transmissionId,
+        err,
+      });
+    }
+  }
+
+  function queueChatMessage(
+    key: string,
+    meta: { tenantId: string; transmissionId: string; platform: string },
+    msg: LiveChatMessage,
+  ): void {
+    let pending = pendingBatches.get(key);
+    if (!pending) {
+      pending = { ...meta, messages: [], timer: null };
+      pendingBatches.set(key, pending);
+    }
+    pending.messages.push(msg);
+    if (pending.messages.length >= chatBatchMax) {
+      // Ráfaga enorme (raid/backlog): emit inmediato al cap.
+      flushPendingChat(key);
+      return;
+    }
+    if (pending.timer === null) {
+      pending.timer = setTimeout(() => {
+        pending!.timer = null;
+        flushPendingChat(key);
+      }, chatBatchMs);
+      // El timer del batch nunca retiene el proceso (shutdown/tests limpios).
+      (pending.timer as unknown as { unref?: () => void }).unref?.();
+    }
+  }
 
   /**
    * Flush de UNA ventana: features (agregado en memoria) → baseline de las
@@ -529,6 +708,10 @@ export function createChatIngestionService(deps: ChatIngestionServiceDeps = {}) 
     });
     const baselineCounts = [...prior].reverse().map((r) => r.msgCount);
     const spike = detectChatSpike(features.msgCount, baselineCounts, spikeOpts);
+    const zScore =
+      spike.zScore !== null && Number.isFinite(spike.zScore)
+        ? spike.zScore
+        : null;
 
     await store.insertSegmentStats({
       tenantId,
@@ -542,11 +725,28 @@ export function createChatIngestionService(deps: ChatIngestionServiceDeps = {}) 
       topAuthors: features.topAuthors,
       spike: spike.spike,
       // PG `real` no acepta Infinity (std=0 con actividad): se persiste null.
-      zScore:
-        spike.zScore !== null && Number.isFinite(spike.zScore)
-          ? spike.zScore
-          : null,
+      zScore,
     });
+
+    // F1.5: el spike es señal en vivo — la sala lo muestra como badge/pulso.
+    if (spike.spike) {
+      try {
+        emitChatSpike({
+          tenantId,
+          transmissionId,
+          windowStartMs,
+          windowEndMs,
+          msgCount: features.msgCount,
+          zScore,
+        });
+      } catch (err) {
+        log.warn('[chat] emisión live_chat_spike falló', {
+          tenantId,
+          transmissionId,
+          err,
+        });
+      }
+    }
   }
 
   function makeEmit(
@@ -575,15 +775,31 @@ export function createChatIngestionService(deps: ChatIngestionServiceDeps = {}) 
           receivedAt: new Date(now()),
           offsetMs,
         });
-        // Sólo cuentan los mensajes NUEVOS: un 'duplicate' (reentrega de la
-        // plataforma o restart del ingester) ya fue contado por quien lo
-        // insertó — contarlo de nuevo inflaría msg_count y fabricar spikes.
-        if (insertResult === 'inserted' && tracker && offsetMs !== null) {
-          tracker.note(offsetMs, {
-            author: msg.author ?? null,
-            authorId: msg.authorId ?? null,
-            text,
-          });
+        // Sólo cuentan/emiten los mensajes NUEVOS: un 'duplicate' (reentrega
+        // de la plataforma o restart del ingester) ya fue emitido y contado
+        // por quien lo insertó — reemitirlo duplicaría el panel y contarlo
+        // de nuevo inflaría msg_count fabricando spikes.
+        if (insertResult === 'inserted') {
+          queueChatMessage(
+            txKey(tenantId, transmissionId),
+            { tenantId, transmissionId, platform: kind },
+            {
+              platform: kind,
+              externalId: msg.externalId ?? null,
+              author: msg.author ?? null,
+              authorId: msg.authorId ?? null,
+              text,
+              sentAt: sentAt.toISOString(),
+              offsetMs,
+            },
+          );
+          if (tracker && offsetMs !== null) {
+            tracker.note(offsetMs, {
+              author: msg.author ?? null,
+              authorId: msg.authorId ?? null,
+              text,
+            });
+          }
         }
       } catch (err) {
         // La ingesta de chat jamás rompe el pipeline: el mensaje se pierde,
@@ -693,6 +909,7 @@ export function createChatIngestionService(deps: ChatIngestionServiceDeps = {}) 
       });
       active.delete(key);
       trackers.delete(key);
+      flushPendingChat(key);
       return {
         status: 'error',
         platform: kind,
@@ -703,6 +920,7 @@ export function createChatIngestionService(deps: ChatIngestionServiceDeps = {}) 
     if (result.status !== 'active') {
       active.delete(key);
       trackers.delete(key);
+      flushPendingChat(key);
       return { status: result.status, platform: kind, reason: result.reason };
     }
 
@@ -759,6 +977,9 @@ export function createChatIngestionService(deps: ChatIngestionServiceDeps = {}) 
         });
       }
     }
+    // Último tramo del batch de chat: los mensajes encolados no se pierden
+    // por el stop — salen en un emit final.
+    flushPendingChat(key);
   }
 
   /** Stop de todo lo activo — graceful shutdown del server. */
@@ -796,6 +1017,10 @@ export function createChatIngestionService(deps: ChatIngestionServiceDeps = {}) 
     );
     const baselineCounts = [...prior].reverse().map((r) => r.msgCount);
     const spike = detectChatSpike(features.msgCount, baselineCounts, spikeOpts);
+    const zScore =
+      spike.zScore !== null && Number.isFinite(spike.zScore)
+        ? spike.zScore
+        : null;
     await store.insertSegmentStats({
       tenantId: input.tenantId,
       transmissionId: input.transmissionId,
@@ -807,11 +1032,26 @@ export function createChatIngestionService(deps: ChatIngestionServiceDeps = {}) 
       repeatedPhraseCount: features.repeatedPhraseCount,
       topAuthors: features.topAuthors,
       spike: spike.spike,
-      zScore:
-        spike.zScore !== null && Number.isFinite(spike.zScore)
-          ? spike.zScore
-          : null,
+      zScore,
     });
+    if (spike.spike) {
+      try {
+        emitChatSpike({
+          tenantId: input.tenantId,
+          transmissionId: input.transmissionId,
+          windowStartMs: input.windowStartMs,
+          windowEndMs: input.windowEndMs,
+          msgCount: features.msgCount,
+          zScore,
+        });
+      } catch (err) {
+        log.warn('[chat] emisión live_chat_spike falló', {
+          tenantId: input.tenantId,
+          transmissionId: input.transmissionId,
+          err,
+        });
+      }
+    }
     return { spike: spike.spike, msgCount: features.msgCount };
   }
 

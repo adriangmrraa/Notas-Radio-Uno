@@ -68,7 +68,10 @@ import { initNotificationService } from "./services/notificationService.js";
 import { initLiveAlertsService } from "./services/liveAlertsService.js";
 import { initTransmissionService } from "./services/transmissionService.js";
 import { initLiveAnalysisRunner } from "./services/liveAnalysisRunner.js";
-import { chatIngestionService } from "./services/chatIngestionService.js";
+import {
+  chatIngestionService,
+  initChatIngestionService,
+} from "./services/chatIngestionService.js";
 import { registerTransmissionSocketHandlers } from "./services/transmissionSocketService.js";
 import { disconnectDb } from "./db/index.js";
 import { registerAllFonts } from "./services/fontService.js";
@@ -311,6 +314,8 @@ app.use("/api/ai-usage", aiUsageRouter);
 // Initialize background services
 initNotificationService(io);
 initLiveAlertsService(io);
+// F1.5: emisión socket del chat en vivo (live_chat / live_chat_spike).
+initChatIngestionService(io);
 initTransmissionService(io);
 initLiveAnalysisRunner(io);
 initJobScheduler(io);
