@@ -39,6 +39,8 @@ import {
   programBelongsToTenant,
   resolveEditorialPromptContext,
 } from "../services/editorialPromptService.js";
+import { runPublicationAgents } from "../services/agentHookService.js";
+import type { PublicationAgentPatch } from "../services/agentHookService.js";
 import type { EditHistoryEntry, TemplateId, FontFamilyId, ContentVariants } from "../../shared/types.js";
 
 const __filename = fileURLToPath(import.meta.url);
@@ -95,6 +97,22 @@ export const reviewPublishDeps: {
     deps?: PublishJobDeps,
   ) => Promise<PublishPreviewResult>;
   publishJobDeps?: PublishJobDeps;
+} = {};
+
+/**
+ * F4.3 — dep inyectable del hook `pre_publish` (agentes custom del
+ * tenant). Corre sobre la publicación ANTES de encolar publish jobs /
+ * publishToChannels: el patch `{title, content}` se aplica al flujo y se
+ * persiste con asiento en `edit_history`. Default: `runPublicationAgents`
+ * real de agentHookService; los tests lo pisan con un fake.
+ */
+export const reviewAgentDeps: {
+  runPrePublishAgents?: (args: {
+    tenantId: string;
+    title: string;
+    content: string;
+    fields?: Record<string, unknown>;
+  }) => Promise<PublicationAgentPatch>;
 } = {};
 
 /** AppError → su status; cualquier otra cosa → 500. */
@@ -192,6 +210,53 @@ export function registerReviewRoutes(app: Express): void {
     if (!pub) {
       res.status(404).json({ error: "Publicación no encontrada" });
       return;
+    }
+
+    // F4.3 — hook `pre_publish`: los agentes custom del tenant corrigen la
+    // nota ANTES de encolar jobs / publishToChannels. Si el patch cambia
+    // título o contenido se persiste (`updatePublicationContent`) y queda
+    // asiento en `edit_history` — lo que sale a redes es el texto final.
+    // Un fallo del hook nunca corta la aprobación (degradación honesta).
+    try {
+      const runPrePublish =
+        reviewAgentDeps.runPrePublishAgents ??
+        ((args: {
+          tenantId: string;
+          title: string;
+          content: string;
+          fields?: Record<string, unknown>;
+        }) => runPublicationAgents('pre_publish', args));
+      const patch = await runPrePublish({
+        tenantId,
+        title: pub.title ?? '',
+        content: pub.content ?? '',
+        fields: {
+          publicationId: id,
+          imageUrl: pub.imageUrl,
+          contentVariants: pub.contentVariants,
+          quotes: pub.quotes,
+          status: pub.status,
+        },
+      });
+      if (patch.changed) {
+        pub.title = patch.title;
+        pub.content = patch.content;
+        await updatePublicationContent(id, tenantId, {
+          title: patch.title,
+          content: patch.content,
+        });
+        await addEditHistoryEntry(id, tenantId, {
+          action: 'text_edit',
+          prompt: `agent_hook:pre_publish (${patch.agentsApplied.join(', ')})`,
+          timestamp: now(),
+          by: req.auth!.userId,
+        });
+      }
+    } catch (err) {
+      console.warn(
+        `[Review] hook pre_publish falló para ${id} (la aprobación sigue):`,
+        err instanceof Error ? err.message : err,
+      );
     }
 
     // PG-07: el plan de canales del tenant decide — Zernio para lo

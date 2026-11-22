@@ -6,7 +6,7 @@ export const AGENT_TEMPLATES: AgentTemplate[] = [
     name: "Fact Checker",
     icon: "🔎",
     description: "Verifica hechos contra fuentes web confiables",
-    defaultAfterStep: "generate_news",
+    defaultAfterStep: "post_note",
     systemPrompt: `Sos un fact-checker periodístico profesional. Recibís una nota periodística ya redactada y datos de contexto.
 
 Tu trabajo:
@@ -32,7 +32,7 @@ Respondé SOLO en JSON válido:
     name: "Analizador de Sentimiento",
     icon: "🎭",
     description: "Detecta tono emocional, sesgo y equilibrio informativo",
-    defaultAfterStep: "transcribe",
+    defaultAfterStep: "post_analysis",
     systemPrompt: `Analizá el siguiente texto transcripto de una transmisión en vivo.
 
 Detectá:
@@ -60,7 +60,7 @@ Respondé SOLO en JSON válido:
     name: "SEO Optimizer",
     icon: "📈",
     description: "Optimiza el contenido para máximo alcance en redes sociales",
-    defaultAfterStep: "generate_news",
+    defaultAfterStep: "post_note",
     systemPrompt: `Optimizá la siguiente nota periodística para máximo alcance en redes sociales.
 
 Realizá:
@@ -85,7 +85,7 @@ Respondé SOLO en JSON válido:
     name: "Traductor Multi-idioma",
     icon: "🌍",
     description: "Traduce la nota a otros idiomas manteniendo el estilo periodístico",
-    defaultAfterStep: "generate_news",
+    defaultAfterStep: "post_note",
     systemPrompt: `Traducí la siguiente nota periodística a inglés y portugués.
 
 Reglas:
@@ -111,7 +111,7 @@ Respondé SOLO en JSON válido:
     name: "Verificador de Fuentes",
     icon: "🛡️",
     description: "Evalúa la credibilidad de las fuentes web encontradas",
-    defaultAfterStep: "search",
+    defaultAfterStep: "post_analysis",
     systemPrompt: `Evaluá la credibilidad de las siguientes fuentes web usadas para enriquecer una nota periodística.
 
 Para cada fuente evaluá:
@@ -136,7 +136,7 @@ Respondé SOLO en JSON válido:
     name: "Generador A/B de Títulos",
     icon: "🎯",
     description: "Genera múltiples variantes de título para testing",
-    defaultAfterStep: "generate_title",
+    defaultAfterStep: "post_note",
     systemPrompt: `Generá 5 variantes del siguiente título periodístico, cada una con un enfoque distinto:
 
 1. Informativo directo (solo hechos)
@@ -165,7 +165,7 @@ Respondé SOLO en JSON válido:
     name: "Enriquecedor de Contexto",
     icon: "📚",
     description: "Agrega contexto histórico y antecedentes a los insights",
-    defaultAfterStep: "insights",
+    defaultAfterStep: "post_analysis",
     systemPrompt: `Enriquecé los siguientes insights periodísticos con contexto histórico y antecedentes relevantes.
 
 Agregá:
@@ -190,7 +190,7 @@ Respondé SOLO en JSON válido con la misma estructura de insights pero enriquec
     name: "Optimizador de Prompt de Imagen",
     icon: "🎨",
     description: "Mejora el prompt para generar imágenes más impactantes",
-    defaultAfterStep: "generate_news",
+    defaultAfterStep: "post_note",
     systemPrompt: `Recibís el título y contenido de una nota periodística. Tu trabajo es generar un prompt optimizado para crear una imagen de fondo periodística con IA generativa.
 
 El prompt debe:

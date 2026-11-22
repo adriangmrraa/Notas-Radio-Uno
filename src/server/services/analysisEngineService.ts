@@ -377,7 +377,28 @@ export interface AnalysisEngineDeps {
    * `null` lo desactiva → el análisis corre igual que antes de F1.4.
    */
   chatContext?: ChatContextProvider | null;
+  /**
+   * F4.3 — hook `post_analysis`: corre los agentes custom del tenant sobre
+   * la ventana analizada y devuelve el `AnalysisResult` enriquecido (sus
+   * `segments`/`moments`/`quotes` se AGREGAN sanitizados). Default: el
+   * runner real de `agentHookService`; `null` lo desactiva; los tests
+   * inyectan un fake determinista.
+   */
+  postAnalysisAgents?: PostAnalysisAgentsFn | null;
 }
+
+/**
+ * F4.3 — firma del hook post-análisis. Recibe la ventana con offsets
+ * inline y el resultado del modelo; devuelve el resultado final a
+ * persistir (modelo + extras del agente).
+ */
+export type PostAnalysisAgentsFn = (args: {
+  tenantId: string;
+  transmissionId: string;
+  /** Ventana formateada `[start-end]ms Speaker: texto` (input del analyzer). */
+  transcript: string;
+  analysis: AnalysisResult;
+}) => Promise<AnalysisResult>;
 
 // ─── extractAudio real (ffmpeg) ─────────────────────────────────────────────
 
@@ -804,6 +825,142 @@ function errMsg(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
 
+// ─── F4.3 — hook post_analysis (agentes custom) ─────────────────────────────
+
+/**
+ * Ventana `[minStart, maxEnd]ms` de un transcript formateado — los offsets
+ * viajan inline (`[start-end]ms Speaker:`) así que se reextraen acá.
+ * Segmentos del agente sin bounds caen a esta ventana completa.
+ */
+function transcriptWindowBounds(
+  transcript: string,
+): { startMs: number; endMs: number } | null {
+  const re = /\[(\d+)-(\d+)ms\]/g;
+  let min = Infinity;
+  let max = 0;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(transcript)) !== null) {
+    min = Math.min(min, Number(m[1]));
+    max = Math.max(max, Number(m[2]));
+  }
+  return min <= max ? { startMs: min, endMs: max } : null;
+}
+
+/**
+ * Sanitización de segmentos emitidos por agentes: MISMAS reglas que la
+ * salida del modelo salvo los bounds — sin `startMs`/`endMs` numéricos el
+ * item ancla a la ventana completa (un agente de contexto no conoce
+ * offsets); sin ventana calculable el item se descarta.
+ */
+function sanitizeAgentSegments(
+  raw: unknown,
+  window: { startMs: number; endMs: number } | null,
+): AnalysisResultSegment[] {
+  const items = Array.isArray(raw)
+    ? raw.filter((e): e is Record<string, unknown> => e != null && typeof e === 'object')
+    : [];
+  return items.flatMap((s): AnalysisResultSegment[] => {
+    const startMs = numOrNull(s.startMs) ?? window?.startMs ?? null;
+    const endMs = numOrNull(s.endMs) ?? window?.endMs ?? null;
+    if (startMs === null || endMs === null) return [];
+    return [{
+      startMs,
+      endMs,
+      topic: strOrNull(s.topic),
+      summary: strOrNull(s.summary),
+      speakers: normalizeSpeakers(s.speakers),
+      confidence: numOrNull(s.confidence),
+    }];
+  });
+}
+
+/** Proveniencia del momento emitido por un agente: `agent:` + motivo. */
+function markAgentReason(reason: string | null, agentNames: string): string {
+  const base = reason?.trim() || `emitido por agente ${agentNames}`;
+  return base.startsWith('agent:') ? base : `agent:${base}`;
+}
+
+/**
+ * Default del hook `post_analysis` (F4.3): corre `runAgentsForHook` con el
+ * `{transcript, analysis}` de la ventana y CONCATENA los extras que los
+ * agentes emitieron en `segments`/`moments`/`quotes` (sanitizados con las
+ * mismas reglas del modelo — un agente no puede saltarse la validación).
+ * Los moments del agente llevan `reason` con prefijo `agent:`.
+ *
+ * Import lazy de `agentHookService` — mismo criterio que `defaultGenerate`
+ * de noteFactory: el módulo no arrastra el runner al que sólo usa las
+ * funciones puras, y los tests inyectan `deps.postAnalysisAgents`.
+ */
+const defaultPostAnalysisAgents: PostAnalysisAgentsFn = async ({
+  tenantId,
+  transmissionId,
+  transcript,
+  analysis,
+}) => {
+  const { runAgentsForHook } = await import('./agentHookService.js');
+  const { data, runs } = await runAgentsForHook({
+    hook: 'post_analysis',
+    tenantId,
+    input: {
+      transcript,
+      segments: analysis.segments,
+      moments: analysis.moments,
+      quotes: analysis.quotes,
+    },
+    usageCtx: { tenantId, transmissionId, feature: 'pipeline-agent' },
+  });
+  return mergeAgentAnalysisExtras({ analysis, data, runs, transcript });
+};
+
+/**
+ * Merge puro del hook `post_analysis` (F4.3): toma el data bag que dejó la
+ * cadena de agentes y CONCATENA a `analysis` los EXTRAS sanitizados —
+ * los agentes venían detrás de los items del modelo en el merge, así que
+ * el split por conteo separa proveniencia. Exportada para tests.
+ */
+export function mergeAgentAnalysisExtras(args: {
+  analysis: AnalysisResult;
+  /** Data bag encadenado post-runner (input + outputs mergeados). */
+  data: Record<string, unknown>;
+  runs: { ok: boolean; agentName: string }[];
+  transcript: string;
+}): AnalysisResult {
+  const { analysis, data, runs, transcript } = args;
+  if (runs.length === 0) return analysis;
+
+  const counts = {
+    segments: analysis.segments.length,
+    moments: analysis.moments.length,
+    quotes: analysis.quotes.length,
+  };
+  const window = transcriptWindowBounds(transcript);
+  const agentNames = runs.filter((r) => r.ok).map((r) => r.agentName).join(', ');
+  const extraSegments = sanitizeAgentSegments(
+    Array.isArray(data.segments) ? data.segments.slice(counts.segments) : [],
+    window,
+  );
+  // moments/quotes de agentes: mismas reglas estrictas del modelo
+  // (bounds requeridos — un momento sin ancla no es clipable).
+  const frag = parseAnalysisResult(
+    JSON.stringify({
+      segments: [],
+      moments: Array.isArray(data.moments) ? data.moments.slice(counts.moments) : [],
+      quotes: Array.isArray(data.quotes) ? data.quotes.slice(counts.quotes) : [],
+    }),
+  );
+  return {
+    segments: [...analysis.segments, ...extraSegments],
+    moments: [
+      ...analysis.moments,
+      ...frag.moments.map((mo) => ({
+        ...mo,
+        reason: markAgentReason(mo.reason ?? null, agentNames),
+      })),
+    ],
+    quotes: [...analysis.quotes, ...frag.quotes],
+  };
+}
+
 /**
  * Dispara alertas fire-and-forget: nunca devuelve promesa ni propaga
  * errores — ni rechazos async ni throws sync del dep (PE-07 es decorativo,
@@ -848,6 +1005,11 @@ export function createAnalysisEngineService(
     deps.chatContext === undefined
       ? createChatContextProvider()
       : deps.chatContext;
+  // F4.3 — `undefined` = runner real (lazy), `null` = hook desactivado.
+  const postAnalysisAgents: PostAnalysisAgentsFn | null =
+    deps.postAnalysisAgents === undefined
+      ? defaultPostAnalysisAgents
+      : deps.postAnalysisAgents;
 
   /**
    * Núcleo compartido "ventana → outputs": corre el analyzer sobre una
@@ -898,6 +1060,30 @@ export function createAnalysisEngineService(
       console.warn(
         `[AnalysisEngine] analyze falló en ${args.logTag}: ${errMsg(err)}`,
       );
+    }
+
+    // F4.3 — hook `post_analysis`: corre incluso si el modelo falló
+    // (`analysis` null → resultado vacío — un agente puede rescatar el
+    // segmento igual). Un fallo del hook deja el análisis intacto.
+    if (postAnalysisAgents) {
+      const base: AnalysisResult = analysis ?? {
+        segments: [],
+        moments: [],
+        quotes: [],
+      };
+      try {
+        analysis = await postAnalysisAgents({
+          tenantId,
+          transmissionId,
+          transcript: args.transcript,
+          analysis: base,
+        });
+      } catch (err) {
+        console.warn(
+          `[AnalysisEngine] hook post_analysis falló en ${args.logTag}: ${errMsg(err)}`,
+        );
+        analysis = base;
+      }
     }
 
     if (analysis) {

@@ -73,6 +73,7 @@ const mocks = vi.hoisted(() => ({
     >(),
     publishToChannels: vi.fn(),
     updatePublicationStatus: vi.fn(),
+    updatePublicationContent: vi.fn(),
     addEditHistoryEntry: vi.fn(),
 }));
 
@@ -83,7 +84,7 @@ vi.mock('../src/server/services/databaseService.js', () => ({
         return pub && pub.tenantId === tenantId ? pub : null;
     },
     updatePublicationStatus: mocks.updatePublicationStatus,
-    updatePublicationContent: async () => null,
+    updatePublicationContent: mocks.updatePublicationContent,
     addEditHistoryEntry: mocks.addEditHistoryEntry,
 }));
 
@@ -116,7 +117,7 @@ vi.mock('../src/server/services/editorialPromptService.js', () => ({
     resolveEditorialPromptContext: vi.fn(async () => ({ tone: 'formal', block: '' })),
 }));
 
-import { registerReviewRoutes, reviewPublishDeps } from '../src/server/routes/review';
+import { registerReviewRoutes, reviewAgentDeps, reviewPublishDeps } from '../src/server/routes/review';
 import type { SocialConnectionRow } from '../src/server/services/socialConnectionsService';
 import { createMemoryPublishJobStore } from './helpers/memoryPublishJobStore';
 import { createMemoryPublishChannelStore } from './helpers/memoryPublishChannelStore';
@@ -181,6 +182,16 @@ beforeEach(async () => {
             return pub ?? null;
         });
     mocks.addEditHistoryEntry.mockReset().mockResolvedValue(null);
+    mocks.updatePublicationContent.mockReset().mockImplementation(
+        async (id: string, tenantId: string, v: { title?: string; content?: string }) => {
+            const pub = mocks.pubs.get(id);
+            if (pub && pub.tenantId === tenantId) {
+                if (v.title !== undefined) pub.title = v.title;
+                if (v.content !== undefined) pub.content = v.content;
+            }
+            return null;
+        },
+    );
 
     const app = express();
     app.use(express.json());
@@ -195,6 +206,7 @@ beforeEach(async () => {
 afterEach(async () => {
     reviewPublishDeps.enqueueForApproval = undefined;
     reviewPublishDeps.publishJobDeps = undefined;
+    reviewAgentDeps.runPrePublishAgents = undefined;
     await new Promise((r) => server?.close(() => r(null)));
     server = null;
 });
@@ -409,5 +421,98 @@ describe('POST /api/review/batch — approve encola por publicación', () => {
         expect(body.processed).toBe(2);
         expect(mocks.publishToChannels).toHaveBeenCalledTimes(2);
         expect(state.jobs).toHaveLength(0);
+    });
+});
+
+// ─── F4.3 — hook `pre_publish` (agentes custom antes de encolar/publicar) ────
+// Corre dentro de approve sobre la publicación del tenant: el patch se
+// persiste (`updatePublicationContent` + asiento en edit_history) y lo que
+// sale a redes es el texto final del agente. Un fallo del hook nunca corta
+// la aprobación.
+
+describe('approve — hook pre_publish (F4.3)', () => {
+    const legacyPublishDeps = () => ({
+        store: createMemoryPublishJobStore({ now: () => T0 }).store,
+        channelStore: createMemoryPublishChannelStore().store,
+        envTwitterBot: false,
+        listConnections: async () => [],
+        listAutoPublishConfigs: async () => [],
+        getMentionSource: async () => null,
+        listMentionPersons: async () => [],
+    });
+
+    it('agente que corrige título: persiste + edit_history + el publish sigue', async () => {
+        seedPub(PUB_1);
+        reviewPublishDeps.publishJobDeps = legacyPublishDeps();
+        const seen: { tenantId: string; title: string }[] = [];
+        reviewAgentDeps.runPrePublishAgents = async (args) => {
+            seen.push({ tenantId: args.tenantId, title: args.title });
+            return {
+                title: 'Título corregido por agente',
+                content: args.content,
+                changed: true,
+                agentsApplied: ['Corrector'],
+                runs: [],
+            };
+        };
+
+        const res = await api(`/api/review/${PUB_1}/approve`, { method: 'POST' });
+        expect(res.status).toBe(200);
+
+        // El hook corrió con el tenant del auth sobre el título original.
+        expect(seen).toEqual([{ tenantId: T_A, title: 'Nota de prueba' }]);
+        // El patch se persistió tenant-scoped.
+        expect(mocks.updatePublicationContent).toHaveBeenCalledWith(PUB_1, T_A, {
+            title: 'Título corregido por agente',
+            content: 'Contenido de la nota',
+        });
+        expect(mocks.pubs.get(PUB_1)!.title).toBe('Título corregido por agente');
+        // Asiento en edit_history con proveniencia del agente.
+        expect(mocks.addEditHistoryEntry).toHaveBeenCalledWith(
+            PUB_1,
+            T_A,
+            expect.objectContaining({
+                action: 'text_edit',
+                prompt: 'agent_hook:pre_publish (Corrector)',
+            }),
+        );
+        // Y el flujo de publicación corrió normal.
+        expect(mocks.publishToChannels).toHaveBeenCalledTimes(1);
+    });
+
+    it('agente sin cambios (changed=false) no persiste ni deja asiento', async () => {
+        seedPub(PUB_1);
+        reviewPublishDeps.publishJobDeps = legacyPublishDeps();
+        reviewAgentDeps.runPrePublishAgents = async (args) => ({
+            title: args.title,
+            content: args.content,
+            changed: false,
+            agentsApplied: [],
+            runs: [],
+        });
+
+        const res = await api(`/api/review/${PUB_1}/approve`, { method: 'POST' });
+        expect(res.status).toBe(200);
+        expect(mocks.updatePublicationContent).not.toHaveBeenCalled();
+        // El único asiento en edit_history es el 'approved' del flujo —
+        // nada con prompt agent_hook.
+        for (const call of mocks.addEditHistoryEntry.mock.calls) {
+            expect(String((call[2] as { prompt?: string }).prompt ?? '')).not.toContain('agent_hook');
+        }
+        expect(mocks.publishToChannels).toHaveBeenCalledTimes(1);
+    });
+
+    it('hook que lanza → la aprobación sigue y publica el texto original', async () => {
+        seedPub(PUB_1);
+        reviewPublishDeps.publishJobDeps = legacyPublishDeps();
+        reviewAgentDeps.runPrePublishAgents = async () => {
+            throw new Error('agente caído');
+        };
+
+        const res = await api(`/api/review/${PUB_1}/approve`, { method: 'POST' });
+        expect(res.status).toBe(200);
+        expect(mocks.updatePublicationContent).not.toHaveBeenCalled();
+        expect(mocks.publishToChannels).toHaveBeenCalledTimes(1);
+        expect(mocks.pubs.get(PUB_1)!.title).toBe('Nota de prueba');
     });
 });

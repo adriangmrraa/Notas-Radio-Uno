@@ -101,6 +101,7 @@ import type {
     ContentVariants,
     ContentVariantsWithExtras,
 } from '../../shared/types.js';
+import type { PublicationAgentPatch } from './agentHookService.js';
 
 // ---------------------------------------------------------------------------
 // Rubros editoriales — una plantilla por rubro (puro, sin DB)
@@ -559,8 +560,30 @@ export interface GenerateNoteDeps {
         tenantId: string,
         programId: string | null,
     ) => Promise<EditorialGenerationContext>;
+    /**
+     * F4.3 — hook `post_note`: los agentes custom del tenant editan el
+     * borrador `{title, content}` DESPUÉS del generate y ANTES del insert
+     * en `publications` (la nota nace ya corregida y el multiplicador de
+     * variantes deriva del texto final). Default: `runPublicationAgents`
+     * de `agentHookService` (lazy); `null` lo desactiva; los tests
+     * inyectan un fake determinista.
+     */
+    postNoteAgents?: PostNoteAgentsFn | null;
     now?: () => Date;
 }
+
+/**
+ * F4.3 — firma del hook post-nota. Devuelve el patch efectivo
+ * (`PublicationAgentPatch` de agentHookService): title/content finales +
+ * los agentes que aplicaron. `null` en el dep = hook apagado.
+ */
+export type PostNoteAgentsFn = (args: {
+    tenantId: string;
+    title: string;
+    content: string;
+    fields?: Record<string, unknown>;
+    usageCtx?: AiUsageContext;
+}) => Promise<PublicationAgentPatch>;
 
 export interface GenerateNoteResult {
     publication: NotePublication;
@@ -575,6 +598,11 @@ export interface GenerateNoteResult {
     variants: ContentVariants | null;
     /** F2.4 — mensaje del fallo del multiplicador; null si corrió bien. */
     variantsError: string | null;
+    /**
+     * F4.3 — nombres de los agentes `post_note` que corrieron ok sobre el
+     * borrador (vacío si el hook está apagado o sin agentes habilitados).
+     */
+    agentsApplied: string[];
     generatedAt: Date;
 }
 
@@ -622,6 +650,16 @@ const defaultEditorialContext: NonNullable<
         './editorialPromptService.js'
     );
     return resolveEditorialPromptContext(tenantId, programId);
+};
+
+/**
+ * `postNoteAgents` default (F4.3): `runPublicationAgents` de
+ * `agentHookService` — la cadena tenant-scoped de agentes `post_note`.
+ * Import lazy — mismo criterio que `defaultGenerate`/`defaultGenerateVariants`.
+ */
+const defaultPostNoteAgents: PostNoteAgentsFn = async (args) => {
+    const { runPublicationAgents } = await import('./agentHookService.js');
+    return runPublicationAgents('post_note', args);
 };
 
 /**
@@ -673,6 +711,10 @@ export async function generateNote(
     const generate = deps.generate ?? defaultGenerate;
     const generateVariants = deps.generateVariants ?? defaultGenerateVariants;
     const editorialContext = deps.editorialContext ?? defaultEditorialContext;
+    const postNoteAgents =
+        deps.postNoteAgents === undefined
+            ? defaultPostNoteAgents
+            : deps.postNoteAgents;
     const now = deps.now ?? (() => new Date());
 
     const transmission = await store.getTransmission(
@@ -717,12 +759,47 @@ export async function generateNote(
         transmissionId: input.transmissionId,
         feature: 'note-factory',
     });
-    const { title, body } = parseNoteResponse(raw);
+    const parsed = parseNoteResponse(raw);
 
     // "Citas usadas" = las que el modelo efectivamente vio en el prompt:
     // un template sin includeQuotes no las usó — publication.quotes y
     // quotesUsed cuentan la misma verdad.
     const usedQuotes = template.includeQuotes ? quotes : [];
+
+    // F4.3 — hook `post_note`: los agentes custom del tenant editan el
+    // borrador ya parseado ANTES del insert. Un fallo del hook deja la
+    // nota intacta (misma degradación honesta que el multiplicador).
+    let title = parsed.title;
+    let body = parsed.body;
+    let agentsApplied: string[] = [];
+    if (postNoteAgents) {
+        try {
+            const patch = await postNoteAgents({
+                tenantId: input.tenantId,
+                title,
+                content: body,
+                fields: {
+                    transmissionId: input.transmissionId,
+                    programId,
+                    format: template.key,
+                    quotes: usedQuotes,
+                },
+                usageCtx: {
+                    tenantId: input.tenantId,
+                    transmissionId: input.transmissionId,
+                    feature: 'pipeline-agent',
+                },
+            });
+            title = patch.title;
+            body = patch.content;
+            agentsApplied = patch.agentsApplied;
+        } catch (err) {
+            console.warn(
+                `[NoteFactory] hook post_note falló (la nota quedó intacta):`,
+                err instanceof Error ? err.message : err,
+            );
+        }
+    }
 
     const publication = await store.insertPublication({
         tenantId: input.tenantId,
@@ -789,6 +866,7 @@ export async function generateNote(
         quotesUsed: usedQuotes.length,
         variants,
         variantsError,
+        agentsApplied,
         generatedAt: now(),
     };
 }
