@@ -39,6 +39,14 @@ const T_A = 'tenant-a';
 const NOW = new Date('2026-03-05T12:00:00Z');
 const JPEG_BYTES = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]);
 const PNG_BYTES = Buffer.from([0x89, 0x50, 0x4e, 0x47, 9, 9]);
+const GIF_BYTES = Buffer.from('GIF89a' + '\x00'.repeat(6), 'binary');
+const WEBP_BYTES = Buffer.concat([
+    Buffer.from('RIFF', 'ascii'),
+    Buffer.from([0x10, 0x00, 0x00, 0x00]),
+    Buffer.from('WEBP', 'ascii'),
+    Buffer.from([1, 2, 3]),
+]);
+const HTML_BYTES = Buffer.from('<html><body>no soy imagen</body></html>');
 
 const INPUT = {
     tenantId: T_A,
@@ -172,6 +180,58 @@ describe('resolveNoteImage', () => {
         expect(r.attempts.map(stage)).toEqual(['asset:fail', 'web:ok']);
     });
 
+    it('asset con key genérica `path` no resuelve como imagen (aunque exista)', async () => {
+        // Un kind futuro podría usar `path` para un video: ya no se lee.
+        const notAnImage = path.join(outputDir, 'media.mp4');
+        fs.writeFileSync(notAnImage, HTML_BYTES);
+        const assetId = '00000000-0000-4000-8000-0000000000a3';
+        const { deps } = makeDeps({
+            store: {
+                getAssetImage: async () => ({
+                    id: assetId,
+                    kind: 'clip',
+                    payload: { path: notAnImage },
+                }),
+            },
+            searchWebImage: async () => 'https://media.example/foto.jpg',
+        });
+
+        const r = await resolveNoteImage(
+            { ...INPUT, preferredAssetId: assetId },
+            deps,
+        );
+
+        expect(r.source).toBe('web');
+        expect(r.path).not.toBe(notAnImage);
+        expect(r.attempts.map(stage)).toEqual(['asset:fail', 'web:ok']);
+    });
+
+    it('asset cuyo imagePath apunta a bytes no-imagen o a un dir → cae a web', async () => {
+        const txtFile = path.join(outputDir, 'nota.jpg'); // ext .jpg, bytes HTML
+        fs.writeFileSync(txtFile, HTML_BYTES);
+        const dirPath = path.join(outputDir, 'un-dir.jpg');
+        fs.mkdirSync(dirPath);
+        const assetId = '00000000-0000-4000-8000-0000000000a4';
+        const { deps } = makeDeps({
+            store: {
+                getAssetImage: async () => ({
+                    id: assetId,
+                    kind: 'image',
+                    payload: { imagePath: txtFile, flyerPath: dirPath },
+                }),
+            },
+            searchWebImage: async () => 'https://media.example/foto.jpg',
+        });
+
+        const r = await resolveNoteImage(
+            { ...INPUT, preferredAssetId: assetId },
+            deps,
+        );
+
+        expect(r.source).toBe('web');
+        expect(r.attempts.map(stage)).toEqual(['asset:fail', 'web:ok']);
+    });
+
     it('candidateImageUrls del caller se intentan antes que la búsqueda fresca', async () => {
         const { deps, calls } = makeDeps({
             downloadImage: async (url) => {
@@ -226,6 +286,64 @@ describe('resolveNoteImage', () => {
         expect(calls.search).toHaveLength(1);
     });
 
+    it('candidateImageUrls se acotan a 5: las sobrantes no se intentan', async () => {
+        const { deps, calls } = makeDeps({
+            downloadImage: async (url) => {
+                calls.download.push(url);
+                if (url.includes('buscada')) return JPEG_BYTES;
+                throw new Error('timeout');
+            },
+            searchWebImage: async () => 'https://media.example/buscada.jpg',
+        });
+
+        const r = await resolveNoteImage(
+            {
+                ...INPUT,
+                candidateImageUrls: [
+                    'https://x.example/c1.jpg',
+                    'https://x.example/c2.jpg',
+                    'https://x.example/c3.jpg',
+                    'https://x.example/c4.jpg',
+                    'https://x.example/c5.jpg',
+                    // Éstas NUNCA se intentan — el techo es 5.
+                    'https://x.example/c6.jpg',
+                    'https://x.example/c7.jpg',
+                ],
+            },
+            deps,
+        );
+
+        // 5 candidatas del caller + la de la búsqueda fresca = 6 intentos.
+        expect(calls.download).toEqual([
+            'https://x.example/c1.jpg',
+            'https://x.example/c2.jpg',
+            'https://x.example/c3.jpg',
+            'https://x.example/c4.jpg',
+            'https://x.example/c5.jpg',
+            'https://media.example/buscada.jpg',
+        ]);
+        expect(r.source).toBe('web');
+        expect(r.sourceUrl).toBe('https://media.example/buscada.jpg');
+    });
+
+    it('un 200 con bytes que no son imagen rechaza la candidata y sigue a IA', async () => {
+        const { deps, calls } = makeDeps({
+            searchWebImage: async () => 'https://media.example/foto.jpg',
+            downloadImage: async () => HTML_BYTES,
+        });
+
+        const r = await resolveNoteImage(INPUT, deps);
+
+        expect(r.source).toBe('ai');
+        expect(calls.generate).toHaveLength(1);
+        // El guard de magic bytes corrió antes del write: ningún noteimg_
+        // quedó en disco (ai_1.png la escribe el fake de generateImage).
+        expect(
+            fs.readdirSync(outputDir).filter((f) => f.startsWith('noteimg_')),
+        ).toHaveLength(0);
+        expect(r.attempts[0].detail).toContain('no son una imagen');
+    });
+
     it('web falla → IA genera: source=ai con el modelo registrado', async () => {
         const { deps, calls } = makeDeps({
             searchWebImage: async () => 'https://media.example/foto.jpg',
@@ -277,6 +395,31 @@ describe('resolveNoteImage', () => {
         expect(r.path).toBe(path.join(outputDir, 'noteimg_id-1.png')); // ext por magic bytes
         expect(fs.readFileSync(r.path)).toEqual(PNG_BYTES);
         expect(r.resolvedAt).toBe(NOW);
+    });
+
+    it('webp y gif se persisten con su extensión real (magic bytes)', async () => {
+        const { deps, calls } = makeDeps({
+            downloadImage: async (url) => {
+                calls.download.push(url);
+                return url.includes('.webp') ? WEBP_BYTES : GIF_BYTES;
+            },
+        });
+
+        const gif = await resolveNoteImage(
+            { ...INPUT, candidateImageUrls: ['https://x.example/anim.gif'] },
+            deps,
+        );
+        expect(gif.source).toBe('web');
+        expect(gif.path).toBe(path.join(outputDir, 'noteimg_id-1.gif'));
+        expect(fs.readFileSync(gif.path)).toEqual(GIF_BYTES);
+
+        const webp = await resolveNoteImage(
+            { ...INPUT, candidateImageUrls: ['https://x.example/foto.webp'] },
+            deps,
+        );
+        expect(webp.source).toBe('web');
+        expect(webp.path).toBe(path.join(outputDir, 'noteimg_id-2.webp'));
+        expect(fs.readFileSync(webp.path)).toEqual(WEBP_BYTES);
     });
 });
 
@@ -409,5 +552,56 @@ describe('downloadPublicImage', () => {
                 lookup: async () => [{ address: '93.184.216.34', family: 4 }],
             }),
         ).rejects.toThrow('vacía');
+    });
+
+    it('200 con Content-Type no-imagen ⇒ error antes de persistir', async () => {
+        const axiosGet: ImageAxiosGetFn = async () => ({
+            status: 200,
+            headers: { 'content-type': 'text/html; charset=utf-8' },
+            data: HTML_BYTES,
+        });
+        await expect(
+            downloadPublicImage('https://a.example/x.jpg', {
+                axiosGet,
+                lookup: async () => [{ address: '93.184.216.34', family: 4 }],
+            }),
+        ).rejects.toThrow('content-type: text/html');
+    });
+
+    it('200 con image/* pero bytes HTML ⇒ magic bytes lo rechaza igual', async () => {
+        const axiosGet: ImageAxiosGetFn = async () => ({
+            status: 200,
+            headers: { 'content-type': 'image/jpeg' },
+            data: HTML_BYTES,
+        });
+        await expect(
+            downloadPublicImage('https://a.example/x.jpg', {
+                axiosGet,
+                lookup: async () => [{ address: '93.184.216.34', family: 4 }],
+            }),
+        ).rejects.toThrow('no son una imagen reconocida');
+    });
+
+    it('200 image/png con firma PNG ⇒ ok; octet-stream con firma válida también', async () => {
+        const dns = async () => [{ address: '93.184.216.34', family: 4 }];
+        const png = await downloadPublicImage('https://a.example/foto.png', {
+            axiosGet: async () => ({
+                status: 200,
+                headers: { 'content-type': 'image/png' },
+                data: PNG_BYTES,
+            }),
+            lookup: dns,
+        });
+        expect(png).toEqual(PNG_BYTES);
+
+        const octet = await downloadPublicImage('https://a.example/foto2', {
+            axiosGet: async () => ({
+                status: 200,
+                headers: { 'content-type': 'application/octet-stream' },
+                data: JPEG_BYTES,
+            }),
+            lookup: dns,
+        });
+        expect(octet).toEqual(JPEG_BYTES);
     });
 });

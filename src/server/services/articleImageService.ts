@@ -12,12 +12,15 @@
  *      en `payload`, gana sobre todo).
  *   2) búsqueda web — primero las candidatas ya relevadas por el caller
  *      (`candidateImageUrls`, p. ej. `pipeline_config.article.imageUrl`
- *      que F2.1 guardó del og:image scrapeado) y después una búsqueda
- *      fresca con `searchReferenceImage` (searchService, la misma del
- *      legacy). TODA URL que se descarga pasa por `assertPublicHttpUrl`
- *      y CADA redirect se re-valida — sin esa guardia una imagen "de la
- *      web" puede apuntar a la red interna (SSRF → exfiltración vía el
- *      archivo persistido).
+ *      que F2.1 guardó del og:image scrapeado; acotadas a
+ *      `MAX_CANDIDATE_IMAGE_URLS` para que una lista hostil no ate la
+ *      etapa) y después una búsqueda fresca con `searchReferenceImage`
+ *      (searchService, la misma del legacy). TODA URL que se descarga
+ *      pasa por `assertPublicHttpUrl` y CADA redirect se re-valida — sin
+ *      esa guardia una imagen "de la web" puede apuntar a la red interna
+ *      (SSRF → exfiltración vía el archivo persistido). Además el 200 se
+ *      verifica como imagen raster real (content-type + magic bytes):
+ *      un HTML/JSON/SVG con status OK se rechaza y la cadena sigue a IA.
  *   3) generación IA — `imageModelService.generateImage` (PF-08: el
  *      registry multi-modelo con fallback interno y gating por feature
  *      flag). El prompt lo construye `buildNoteImagePrompt` (puro), en la
@@ -103,7 +106,10 @@ export interface ResolveNoteImageInput {
      * Candidatas web ya relevadas por el caller (p. ej. el
      * `article.imageUrl` que F2.1 guardó en `pipeline_config.article` del
      * og:image scrapeado). Se intentan ANTES de la búsqueda fresca; cada
-     * una pasa la guardia anti-SSRF.
+     * una pasa la guardia anti-SSRF. Se acotan a
+     * `MAX_CANDIDATE_IMAGE_URLS` (5): cada candidata puede costar el
+     * timeout del fetch y una lista arbitraria del caller no debe atar la
+     * etapa web — las sobrantes se ignoran y se cae a la búsqueda.
      */
     candidateImageUrls?: string[];
 }
@@ -171,6 +177,12 @@ export function createDrizzleArticleImageStore(
 /** Techo del binario descargado (una foto editorial no pasa de ~12MB). */
 const MAX_IMAGE_BYTES = 12 * 1024 * 1024;
 const MAX_REDIRECT_HOPS = 5;
+/**
+ * Cuántas `candidateImageUrls` del caller se intentan como máximo — cada
+ * una puede pagar el timeout completo del fetch antes de caer a la
+ * siguiente; sin techo, una lista larga ate la etapa web por minutos.
+ */
+const MAX_CANDIDATE_IMAGE_URLS = 5;
 
 /** Mínima forma de axios.get — inyectable para tests sin red. */
 export type ImageAxiosGetFn = (
@@ -204,6 +216,10 @@ export interface DownloadImageDeps {
  *   - `maxRedirects: 0` + `validateStatus < 400`: los 3xx se leen a mano
  *     y se re-validan; los 4xx+ vuelven a ser error.
  *   - `maxContentLength`/`maxBodyLength` acotan el binario en memoria.
+ *   - el 200 se verifica como imagen real: un `Content-Type` explícito
+ *     no-imagen rechaza de entrada, y los bytes deben firmar como raster
+ *     conocido (jpeg/png/gif/webp — `sniffImageExt`). Sin esta guardia un
+ *     200 con HTML/JSON/SVG se persistía como `.jpg` y rompía downstream.
  * Buffer vacío ⇒ error (un 200 sin bytes no es una imagen usable).
  */
 export async function downloadPublicImage(
@@ -225,7 +241,9 @@ export async function downloadPublicImage(
             headers: {
                 'User-Agent':
                     'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
-                Accept: 'image/avif,image/webp,image/png,image/jpeg,*/*;q=0.8',
+                // Sin avif: los magic bytes reconocidos son jpeg/png/gif/webp;
+                // un avif válido se rechazaría igual — mejor no pedirlo.
+                Accept: 'image/webp,image/png,image/jpeg,image/gif,*/*;q=0.8',
             },
         });
 
@@ -248,6 +266,30 @@ export async function downloadPublicImage(
               );
         if (buf.length === 0) {
             throw new Error('La imagen descargada está vacía');
+        }
+        // Content-Type honesto: si el server DECLARA no-imagen (text/html,
+        // application/json, ...) no hay nada que persistir — se rechaza y
+        // la cadena sigue. Header ausente u octet-stream genérico no
+        // decide: manda la firma de los bytes.
+        const contentType = String(res.headers['content-type'] ?? '')
+            .split(';')[0]
+            .trim()
+            .toLowerCase();
+        if (
+            contentType &&
+            contentType !== 'application/octet-stream' &&
+            !contentType.startsWith('image/')
+        ) {
+            throw new Error(
+                `La URL no devolvió una imagen (content-type: ${contentType})`,
+            );
+        }
+        // Magic bytes: un 200 con HTML/JSON/SVG bajo image/* mal seteado o
+        // sin header igual se detecta — lo que se persiste es raster real.
+        if (sniffImageExt(buf) === null) {
+            throw new Error(
+                'Los bytes descargados no son una imagen reconocida',
+            );
         }
         return buf;
     }
@@ -364,41 +406,99 @@ const DEFAULT_OUTPUT_DIR = path.resolve(
 // Helpers internos
 // ---------------------------------------------------------------------------
 
-/** Keys de `payload` que pueden portar el path de imagen de un asset. */
-const IMAGE_PAYLOAD_KEYS = ['imagePath', 'path', 'filePath', 'flyerPath'] as const;
+/**
+ * Keys de `payload` que declaran una IMAGEN — `imagePath` (contrato futuro
+ * del kind='image' de F3.1) y `flyerPath` (PF-07). Se excluyeron las
+ * genéricas (`path`, `filePath`): un kind futuro podría usarlas para un
+ * video/audio y pasarían el `existsSync` como "imagen usable".
+ */
+const IMAGE_PAYLOAD_KEYS = ['imagePath', 'flyerPath'] as const;
 
 /**
- * `payload` del asset → path de imagen usable (string no vacío que existe
- * en disco). Keys cubiertos: `imagePath` (contrato futuro de kind='image'
- * de F3.1) y los que los kinds actuales ya usan (`flyerPath` de PF-07).
+ * `payload` del asset → path de imagen usable: el archivo existe, es un
+ * archivo (no un directorio) y sus primeros bytes firman como raster
+ * (`sniffImageExt`) — un `.mp4` renombrado `.jpg` no engaña el chequeo.
  */
 function imagePathFromPayload(payload: unknown): string | null {
     if (!payload || typeof payload !== 'object') return null;
     const record = payload as Record<string, unknown>;
     for (const key of IMAGE_PAYLOAD_KEYS) {
         const v = record[key];
-        if (typeof v === 'string' && v.trim() && fs.existsSync(v)) {
+        if (typeof v === 'string' && v.trim() && isUsableImageFile(v)) {
             return v;
         }
     }
     return null;
 }
 
-/** Extensión por magic bytes — PNG firma 89 50; el resto se guarda jpg. */
-function extForBuffer(buf: Buffer): '.png' | '.jpg' {
-    return buf.length >= 2 && buf[0] === 0x89 && buf[1] === 0x50
-        ? '.png'
-        : '.jpg';
+/** El path existe, es un archivo regular y sus bytes cabeza son raster. */
+function isUsableImageFile(filePath: string): boolean {
+    try {
+        if (!fs.statSync(filePath).isFile()) return false;
+        const fd = fs.openSync(filePath, 'r');
+        try {
+            const head = Buffer.alloc(12);
+            const read = fs.readSync(fd, head, 0, 12, 0);
+            return read >= 4 && sniffImageExt(head.subarray(0, read)) !== null;
+        } finally {
+            fs.closeSync(fd);
+        }
+    } catch {
+        return false;
+    }
 }
 
-/** Persiste el binario en `outputDir` y devuelve {path, publicPath}. */
+/**
+ * Extensión por magic bytes — firma real del raster, no el nombre que
+ * vino en la URL:
+ *   jpeg  FF D8 FF | png 89 50 4E 47 | gif 'GIF8' | webp 'RIFF'????'WEBP'
+ * null ⇒ no es una imagen reconocida — el caller decide el fallback.
+ */
+export function sniffImageExt(
+    buf: Buffer,
+): '.jpg' | '.png' | '.gif' | '.webp' | null {
+    if (
+        buf.length >= 3 &&
+        buf[0] === 0xff &&
+        buf[1] === 0xd8 &&
+        buf[2] === 0xff
+    ) {
+        return '.jpg';
+    }
+    if (
+        buf.length >= 4 &&
+        buf[0] === 0x89 &&
+        buf[1] === 0x50 &&
+        buf[2] === 0x4e &&
+        buf[3] === 0x47
+    ) {
+        return '.png';
+    }
+    if (buf.length >= 4 && buf.toString('ascii', 0, 4) === 'GIF8') {
+        return '.gif';
+    }
+    if (
+        buf.length >= 12 &&
+        buf.toString('ascii', 0, 4) === 'RIFF' &&
+        buf.toString('ascii', 8, 12) === 'WEBP'
+    ) {
+        return '.webp';
+    }
+    return null;
+}
+
+/**
+ * Persiste el binario en `outputDir` y devuelve {path, publicPath}.
+ * La extensión sale de la firma real (`.jpg` si los bytes no firman —
+ * el placeholder canvas siempre es JPEG).
+ */
 function persistImage(
     outputDir: string,
     newId: () => string,
     buf: Buffer,
 ): { path: string; publicPath: string } {
     fs.mkdirSync(outputDir, { recursive: true });
-    const filename = `noteimg_${newId()}${extForBuffer(buf)}`;
+    const filename = `noteimg_${newId()}${sniffImageExt(buf) ?? '.jpg'}`;
     const imagePath = path.join(outputDir, filename);
     fs.writeFileSync(imagePath, buf);
     return { path: imagePath, publicPath: `/output/${filename}` };
@@ -487,6 +587,14 @@ export async function resolveNoteImage(
     const tryDownload = async (url: string): Promise<ResolvedNoteImage | null> => {
         try {
             const buf = await downloadImage(url);
+            // El downloader default ya valida content-type + magic; esta
+            // doble verificación cubre un `downloadImage` inyectado — lo
+            // que se persiste tiene que ser raster reconocido.
+            if (sniffImageExt(buf) === null) {
+                throw new Error(
+                    'los bytes descargados no son una imagen reconocida',
+                );
+            }
             const saved = persistImage(outputDir, newId, buf);
             attempts.push({ stage: 'web', ok: true, detail: url });
             console.info(`[ArticleImage] imagen web: ${url}`);
@@ -504,7 +612,10 @@ export async function resolveNoteImage(
         }
     };
 
-    for (const url of input.candidateImageUrls ?? []) {
+    for (const url of (input.candidateImageUrls ?? []).slice(
+        0,
+        MAX_CANDIDATE_IMAGE_URLS,
+    )) {
         const resolved = await tryDownload(url);
         if (resolved) return resolved;
     }

@@ -769,6 +769,10 @@ export async function generateNote(
                 input.tenantId,
                 generated,
             );
+            // La fila devuelta es el snapshot del .returning() del insert:
+            // sincronizar el slot para que result.publication no quede con
+            // contentVariants=null mientras `variants` viene fresco.
+            publication.contentVariants = generated;
             variants = generated;
         } catch (err) {
             variantsError = err instanceof Error ? err.message : String(err);

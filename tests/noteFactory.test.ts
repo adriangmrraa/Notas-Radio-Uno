@@ -648,6 +648,9 @@ describe('generateNote — multiplicador de variantes (F2.4)', () => {
         expect(result.variants).toEqual(FAKE_VARIANTS);
         expect(result.variantsError).toBeNull();
         expect(publication.contentVariants).toEqual(FAKE_VARIANTS);
+        // La fila devuelta también refleja el UPDATE — en drizzle el
+        // .returning() del insert quedaba con el snapshot stale en null.
+        expect(result.publication.contentVariants).toEqual(FAKE_VARIANTS);
     });
 
     it('el contexto editorial viaja al multiplicador (activeFormats filtra ahí)', async () => {
