@@ -19,6 +19,10 @@ import {
   type ChatIngesterFactory,
   type ChatIngesterStartResult,
 } from '../src/server/services/chatIngestionService';
+import type {
+  LiveChatBatchEvent,
+  LiveChatSpikeEvent,
+} from '../src/shared/types';
 import type { StreamSourceKind } from '../src/server/lib/streamSources';
 import { createMemoryChatStore } from './helpers/memoryChatStore';
 
@@ -603,5 +607,221 @@ describe('stop / stopAll', () => {
     expect(service._activeCount()).toBe(0);
     expect(instances[0].stops).toBe(1);
     expect(instances[1].stops).toBe(1);
+  });
+});
+
+// ─── Emisión socket F1.5: live_chat (batch) + live_chat_spike ────────────────
+
+describe('emisión socket (F1.5)', () => {
+  const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+
+  /**
+   * Servicio con ingester fake + emisores stub: `batches`/`spikes`
+   * acumulan lo que en prod sale por socket a los rooms
+   * `transmission:{id}` + `tenant:{id}`.
+   */
+  async function startedWithEmitters(overrides: {
+    chatBatchMs?: number;
+    chatBatchMax?: number;
+    emitChatBatch?: (e: LiveChatBatchEvent) => void;
+    emitChatSpike?: (e: LiveChatSpikeEvent) => void;
+  } = {}) {
+    const { factory, instances } = makeFakeIngesterFactory();
+    const factories = { ...nullFactories(), youtube: factory };
+    const store = createMemoryChatStore();
+    const batches: LiveChatBatchEvent[] = [];
+    const spikes: LiveChatSpikeEvent[] = [];
+    const service = createChatIngestionService({
+      store,
+      ingesterFactories: factories,
+      now: () => T0,
+      env: {},
+      emitChatBatch: overrides.emitChatBatch ?? ((e) => batches.push(e)),
+      emitChatSpike: overrides.emitChatSpike ?? ((e) => spikes.push(e)),
+      chatBatchMs: overrides.chatBatchMs,
+      chatBatchMax: overrides.chatBatchMax,
+    });
+    await service.startForTransmission({
+      tenantId: TENANT_A,
+      transmissionId: TX_A,
+      streamUrl: 'https://www.youtube.com/watch?v=abc123XYZ09',
+      startedAt: new Date(T0),
+    });
+    return { service, store, ctx: instances[0].ctx!, batches, spikes };
+  }
+
+  it('la ráfaga de un poll sale como UN emit live_chat al vencer la ventana corta', async () => {
+    const { ctx, batches } = await startedWithEmitters({ chatBatchMs: 10 });
+    for (let i = 0; i < 3; i++) {
+      await ctx.emit({
+        externalId: `m-${i}`,
+        author: `user${i}`,
+        text: `hola ${i}`,
+        sentAt: new Date(T0 + 1_000 + i),
+      });
+    }
+    expect(batches).toHaveLength(0); // todavía agrupando
+    await wait(40);
+    expect(batches).toHaveLength(1); // un solo emit para los 3
+    const b = batches[0];
+    expect(b.transmissionId).toBe(TX_A);
+    expect(b.tenantId).toBe(TENANT_A);
+    expect(b.platform).toBe('youtube');
+    expect(b.messages).toHaveLength(3);
+    expect(b.messages[0]).toMatchObject({
+      externalId: 'm-0',
+      author: 'user0',
+      text: 'hola 0',
+      sentAt: new Date(T0 + 1_000).toISOString(),
+      offsetMs: 1_000,
+    });
+  });
+
+  it('al llegar al cap emite inmediato y el resto queda para el próximo batch', async () => {
+    const { service, ctx, batches } = await startedWithEmitters({
+      chatBatchMs: 60_000,
+      chatBatchMax: 2,
+    });
+    for (let i = 0; i < 3; i++) {
+      await ctx.emit({
+        externalId: `m-${i}`,
+        author: 'u',
+        text: `m${i}`,
+        sentAt: new Date(T0 + 1_000 + i),
+      });
+    }
+    expect(batches).toHaveLength(1); // cap=2 → emit inmediato con m-0,m-1
+    expect(batches[0].messages.map((m) => m.externalId)).toEqual(['m-0', 'm-1']);
+    await service.stopForTransmission(TENANT_A, TX_A);
+    expect(batches).toHaveLength(2);
+    expect(batches[1].messages.map((m) => m.externalId)).toEqual(['m-2']);
+  });
+
+  it('stopForTransmission flushea el batch pendiente — nada se pierde', async () => {
+    const { service, ctx, batches } = await startedWithEmitters({
+      chatBatchMs: 60_000,
+    });
+    await ctx.emit({
+      externalId: 'm-1',
+      author: 'Ana',
+      text: 'hola',
+      sentAt: new Date(T0 + 500),
+    });
+    expect(batches).toHaveLength(0);
+    await service.stopForTransmission(TENANT_A, TX_A);
+    expect(batches).toHaveLength(1);
+    expect(batches[0].messages).toHaveLength(1);
+  });
+
+  it('un duplicado NO se reemite (ya viajó cuando se insertó)', async () => {
+    const { service, ctx, batches } = await startedWithEmitters({
+      chatBatchMs: 60_000,
+    });
+    const msg = {
+      externalId: 'dup-1',
+      author: 'Ana',
+      text: 'gol',
+      sentAt: new Date(T0 + 1_000),
+    };
+    await ctx.emit(msg);
+    await ctx.emit(msg);
+    await service.stopForTransmission(TENANT_A, TX_A);
+    expect(batches).toHaveLength(1);
+    expect(batches[0].messages).toHaveLength(1);
+  });
+
+  it('ventana spike → UN emit live_chat_spike con msgCount y zScore persistido', async () => {
+    const { service, ctx, spikes } = await startedWithEmitters({
+      chatBatchMs: 60_000,
+    });
+
+    for (let w = 0; w < 4; w++) await emitWindow(ctx, w, 5);
+    await emitWindow(ctx, 4, 50, { authorPrefix: 'fan' });
+    expect(spikes).toHaveLength(0); // la 4 aún no cerró
+    await service.stopForTransmission(TENANT_A, TX_A);
+
+    expect(spikes).toHaveLength(1);
+    expect(spikes[0]).toMatchObject({
+      tenantId: TENANT_A,
+      transmissionId: TX_A,
+      windowStartMs: 4 * WINDOW,
+      windowEndMs: 5 * WINDOW,
+      msgCount: 50,
+      zScore: null, // baseline estable → z infinito → se persiste/emite null
+    });
+  });
+
+  it('ventanas normales no emiten spike (baseline/cold-start)', async () => {
+    const { service, ctx, spikes } = await startedWithEmitters({
+      chatBatchMs: 60_000,
+    });
+    await emitWindow(ctx, 0, 4);
+    await emitWindow(ctx, 1, 4);
+    await service.stopForTransmission(TENANT_A, TX_A);
+    expect(spikes).toHaveLength(0);
+  });
+
+  it('recordChatWindowStats (backfill/manual) persiste el spike pero NO emite live_chat_spike', async () => {
+    const { service, store, spikes } = await startedWithEmitters({
+      chatBatchMs: 60_000,
+    });
+    // Baseline sembrado: 4 ventanas de 5 msgs → la ventana con 50 marca spike.
+    for (let w = 0; w < 4; w++) {
+      await store.insertSegmentStats({
+        tenantId: TENANT_A,
+        transmissionId: TX_A,
+        windowStartMs: w * WINDOW,
+        windowEndMs: (w + 1) * WINDOW,
+        msgCount: 5,
+        uniqueAuthors: 5,
+        emoteDensity: 0,
+        repeatedPhraseCount: 0,
+        topAuthors: [],
+        spike: false,
+        zScore: null,
+      });
+    }
+    const res = await service.recordChatWindowStats({
+      tenantId: TENANT_A,
+      transmissionId: TX_A,
+      windowStartMs: 4 * WINDOW,
+      windowEndMs: 5 * WINDOW,
+      messages: Array.from({ length: 50 }, (_, i) => ({
+        author: `fan${i}`,
+        text: `vamos ${i}`,
+      })),
+    });
+    expect(res.spike).toBe(true);
+    // El spike queda persistido pero NO viaja por socket: una ventana
+    // histórica/manual no debe prender el badge en vivo de la sala.
+    expect(store.stats.at(-1)?.spike).toBe(true);
+    expect(spikes).toHaveLength(0);
+  });
+
+  it('un emit que lanza no rompe la ingesta ni el próximo batch', async () => {
+    let calls = 0;
+    const { ctx } = await startedWithEmitters({
+      chatBatchMs: 10,
+      emitChatBatch: () => {
+        calls += 1;
+        throw new Error('socket caído');
+      },
+    });
+    await ctx.emit({
+      externalId: 'm-1',
+      author: 'A',
+      text: 'hola',
+      sentAt: new Date(T0 + 1_000),
+    });
+    await wait(40);
+    expect(calls).toBe(1); // el emit se intentó, el throw quedó contenido
+    await ctx.emit({
+      externalId: 'm-2',
+      author: 'B',
+      text: 'sigue',
+      sentAt: new Date(T0 + 2_000),
+    });
+    await wait(40);
+    expect(calls).toBe(2); // el servicio siguió emitiendo
   });
 });

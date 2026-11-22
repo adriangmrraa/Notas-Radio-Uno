@@ -620,6 +620,73 @@ export interface LiveRoomMarkResult {
     clip: LiveRoomClip | null;
 }
 
+// ─── F1.5: Chat en vivo — REST + eventos Socket.IO ───────────────────────────
+//
+// Contrato compartido server↔client. Los eventos viajan a los rooms
+// `transmission:{id}` + `tenant:{id}` (mismo fanout que transmission:status).
+
+/**
+ * Mensaje de chat serializado — misma forma en REST (historial) y en el
+ * payload socket. El dedupe client-side se hace por `platform`+`externalId`
+ * (o compuesto sentAt/autor/texto cuando la plataforma no da id), que es la
+ * misma clave de dedupe del ingester.
+ */
+export interface LiveChatMessage {
+    /**
+     * Id interno de la fila — SÓLO viene en el historial REST y existe para
+     * el cursor compuesto de paginación (`before` + `beforeId`). Los
+     * eventos socket no lo traen; no usar para dedupe.
+     */
+    id?: string;
+    /** StreamSourceKind de la fuente ('youtube', 'twitch', …). */
+    platform: string;
+    /** Id del mensaje en la plataforma; null cuando no lo expone. */
+    externalId: string | null;
+    author: string | null;
+    authorId: string | null;
+    text: string;
+    /** ISO 8601 — timestamp del mensaje según la plataforma. */
+    sentAt: string;
+    /** ms desde transmissions.started_at; null cuando no hay ancla. */
+    offsetMs: number | null;
+}
+
+/**
+ * Evento `live_chat` — BATCH de mensajes nuevos. El server agrupa la ráfaga
+ * de cada poll del ingester en un solo emit (~1.5s de ventana, cap por
+ * emit): nunca un emit por mensaje.
+ */
+export interface LiveChatBatchEvent {
+    transmissionId: string;
+    tenantId: string;
+    platform: string;
+    messages: LiveChatMessage[];
+}
+
+/** Evento `live_chat_spike` — una ventana de stats quedó marcada spike. */
+export interface LiveChatSpikeEvent {
+    transmissionId: string;
+    tenantId: string;
+    windowStartMs: number;
+    windowEndMs: number;
+    msgCount: number;
+    zScore: number | null;
+}
+
+/** Respuesta de GET /api/live/transmissions/:id/chat. */
+export interface LiveChatHistory {
+    /** ASC por sentAt — orden de lectura del panel. */
+    messages: LiveChatMessage[];
+    /**
+     * Soporte de chat de la fuente: `supported=false` cuando la plataforma
+     * no tiene ingester (hls/upload/kick) — la UI muestra el estado vacío
+     * honesto, nunca un error.
+     */
+    chat: { platform: string; supported: boolean };
+    /** Hay mensajes más viejos que los devueltos (cursor `before`). */
+    hasMore: boolean;
+}
+
 // Guest
 export interface Guest {
   id: string;
