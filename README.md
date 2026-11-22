@@ -345,7 +345,7 @@ periodistapp/
 │   ├── client/                       # Frontend React
 │   │   ├── components/               # UI components
 │   │   │   ├── alerts/               # Alertas en vivo (toast, feed, keywords)
-│   │   │   ├── pipeline/             # Visualizacion del pipeline
+│   │   │   ├── live/                 # Sala de live (chat, transcript, momentos)
 │   │   │   ├── ui/                   # Primitivos shadcn/ui (Button, Dialog, etc.)
 │   │   │   └── Sidebar.tsx           # Navegacion principal
 │   │   ├── pages/                    # Paginas de la app
@@ -355,7 +355,7 @@ periodistapp/
 │   │   │   ├── ClipsPage.tsx         # Clips verticales generados
 │   │   │   ├── SettingsPage.tsx      # Configuracion (marca, webhooks, alertas, API keys)
 │   │   │   └── ...
-│   │   ├── hooks/                    # useApi, useSocket, usePipelineState, useLiveAlerts
+│   │   ├── hooks/                    # useApi, useSocket, useTransmissionEvents, useLiveChat, useLiveAlerts
 │   │   └── main.tsx                  # Router
 │   │
 │   ├── server/                       # Backend Express
@@ -369,7 +369,7 @@ periodistapp/
 │   │   │   ├── publications.ts       # Publicaciones + status + quotes + variants
 │   │   │   └── ...
 │   │   ├── routes/                   # Endpoints API
-│   │   │   ├── pipeline.ts           # Control del pipeline
+│   │   │   ├── transmissions.ts      # Pipeline unificado (live/VOD/article/agenda)
 │   │   │   ├── review.ts             # Revision editorial + AI edit
 │   │   │   ├── branding.ts           # Config de marca (logo, fuente, template)
 │   │   │   ├── programs.ts           # CRUD programas
@@ -422,6 +422,18 @@ periodistapp/
 | `npx drizzle-kit push` | Aplica esquema a la base de datos |
 | `npx drizzle-kit studio` | UI visual para explorar la base de datos |
 | `npm run remotion:studio` | Abre Remotion Studio (preview de clips) |
+
+---
+
+## Documentacion
+
+| Doc | Que tiene |
+|-----|-----------|
+| [DEPLOY_VPS.md](DEPLOY_VPS.md) | Deploy al VPS (Hostinger + Caddy + Docker): topologia, pipeline unificado post-F4, workers, checklist de env vars |
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Arquitectura actual: pipeline unificado, schema Drizzle, eventos socket, mapa de endpoints y rutas del cliente |
+| [docs/smoke-e2e.md](docs/smoke-e2e.md) | Smoke E2E verificable: ingesta (VOD/article/live) → analisis → nota → variantes → assets → review → publish, con verificacion en DB |
+| [deploy/env.vps.example](deploy/env.vps.example) | Plantilla completa y comentada de las env vars de produccion |
+| [docs/auditoria-legacy-pipeline.md](docs/auditoria-legacy-pipeline.md) | Auditoria del retiro del pipeline legacy (F4.2) |
 
 ---
 
