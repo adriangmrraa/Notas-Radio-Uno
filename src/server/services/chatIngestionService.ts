@@ -380,6 +380,7 @@ export const CHAT_INGESTERS: Record<StreamSourceKind, ChatIngesterFactory | null
   kick: null,
   hls: null, // stream directo: no hay chat que ingerir
   upload: null, // VOD subido: no hay live chat (replay = futuro, yt-dlp)
+  article: null, // F2.1 — un artículo no tiene live ni chat
 };
 
 /** `CHAT_INGESTION_ENABLED=false|0` apaga toda la ingesta de chat. */

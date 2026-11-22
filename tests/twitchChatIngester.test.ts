@@ -574,6 +574,7 @@ describe('twitchChatIngester × chatIngestionService', () => {
             kick: null,
             hls: null,
             upload: null,
+            article: null,
         };
         const service = createChatIngestionService({
             store,

@@ -35,6 +35,14 @@
  * segmento que falla se loguea y se saltea — nunca corta el loop. Este
  * slice NO crea worker/scheduler ni eventos de socket: el servicio ES el
  * contrato.
+ *
+ * F2.1 — `processTextSegment` es el camino para fuentes SIN audio/video
+ * (artículos web): el texto scrapeado entra como "segmento virtual" —
+ * utterances sintéticas por párrafo con offsets proporcionales a su
+ * posición en caracteres — y recorre el MISMO núcleo del motor
+ * (`analyzeAndPersistWindow`): transcript_segments → analyzer →
+ * transmission_segments / moments / quotes → alertas. Mismos outputs
+ * que una transmisión real.
  */
 import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
@@ -688,6 +696,107 @@ export interface ProcessTransmissionSummary {
   quotesWritten: number;
 }
 
+// ─── Segmento virtual de texto (F2.1) ───────────────────────────────────────
+
+export interface ProcessTextSegmentInput {
+  tenantId: string;
+  transmissionId: string;
+  /** Texto completo del documento (título + cuerpo ya limpios). */
+  text: string;
+  /**
+   * Speaker label de las utterances sintéticas — se ve en la ventana del
+   * analyzer (`[start-end] label: texto`) y queda en `transcript_segments`.
+   * Default 'Artículo'.
+   */
+  speakerLabel?: string;
+  /**
+   * Ventana(s) ya analizadas de la misma transmisión — mismo encadenamiento
+   * de contexto que el camino de audio.
+   */
+  prevContext?: string;
+}
+
+/**
+ * Velocidad nominal de lectura usada para los offsets sintéticos del texto:
+ * ~15 ms por carácter ≈ 4.000 caracteres/minuto. Los offsets del segmento
+ * virtual no son tiempo real ni pretenden serlo — son anclas monótonas y
+ * contiguas en la MISMA convención de ms que usan las utterances de audio,
+ * para que el analyzer delimite segments/moments/quotes dentro del texto.
+ */
+export const TEXT_MS_PER_CHAR = 15;
+
+/**
+ * Párrafos mayores a este tamaño se re-cortan por oraciones: un párrafo de
+ * 8.000 chars sería una sola línea gigante en la ventana del analyzer y el
+ * modelo no podría anclar nada con granularidad.
+ */
+export const MAX_TEXT_UTTERANCE_CHARS = 2_000;
+
+/** Utterance sintética de texto — misma forma que una utterance de audio. */
+export interface VirtualUtterance {
+  startMs: number;
+  endMs: number;
+  text: string;
+}
+
+/**
+ * Re-corta un párrafo largo por oraciones (corte después de `.!?` con el
+ * delimitador conservado), empacándolas en chunks de hasta `maxChars`.
+ * Una oración que sola excede el tope se corta duro por tamaño.
+ */
+function splitLongParagraph(paragraph: string, maxChars: number): string[] {
+  if (!paragraph) return [];
+  if (paragraph.length <= maxChars) return [paragraph];
+
+  const sentences =
+    paragraph.match(/[^.!?]+[.!?]+|[^.!?]+$/g) ?? [paragraph];
+  const chunks: string[] = [];
+  let current = '';
+  for (const raw of sentences) {
+    const sentence = raw.trim();
+    if (!sentence) continue;
+    if (current && current.length + 1 + sentence.length > maxChars) {
+      chunks.push(current);
+      current = sentence;
+    } else {
+      current = current ? `${current} ${sentence}` : sentence;
+    }
+    while (current.length > maxChars) {
+      chunks.push(current.slice(0, maxChars));
+      current = current.slice(maxChars).trimStart();
+    }
+  }
+  if (current) chunks.push(current);
+  return chunks;
+}
+
+/**
+ * Texto plano → "utterances" virtuales (F2.1). Decisión de modelado:
+ *   - Split por párrafos (`\n` en blanco entre medio); los que superan
+ *     `MAX_TEXT_UTTERANCE_CHARS` se re-cortan por oraciones.
+ *   - Offsets: proporcionales a la posición en caracteres del documento a
+ *     `TEXT_MS_PER_CHAR` — contiguos y monótonos sobre [0-end], alternativa
+ *     elegida sobre un único [0-end] para que el analyzer pueda separar
+ *     segmentos temáticos con granularidad (un solo bloque gigante sólo
+ *     podría producir un segmento).
+ */
+export function textToVirtualUtterances(text: string): VirtualUtterance[] {
+  const chunks = text
+    .split(/\n\s*\n+/)
+    .flatMap((p) => splitLongParagraph(p.trim(), MAX_TEXT_UTTERANCE_CHARS));
+
+  let cursor = 0;
+  return chunks.map((chunk) => {
+    const startMs = Math.round(cursor * TEXT_MS_PER_CHAR);
+    cursor += chunk.length;
+    return {
+      startMs,
+      endMs: Math.max(startMs + 1, Math.round(cursor * TEXT_MS_PER_CHAR)),
+      text: chunk,
+    };
+  });
+}
+
 /** Tope de chars del contexto que se encadena entre segmentos. */
 const MAX_PREV_CONTEXT_CHARS = 4_000;
 
@@ -739,6 +848,114 @@ export function createAnalysisEngineService(
     deps.chatContext === undefined
       ? createChatContextProvider()
       : deps.chatContext;
+
+  /**
+   * Núcleo compartido "ventana → outputs": corre el analyzer sobre una
+   * ventana ya persistida en `transcript_segments`, escribe los outputs
+   * (`transmission_segments` vía segmentsWriter, `transmission_moments`
+   * detected + quotes) y dispara alertas fire-and-forget sobre el texto
+   * nuevo. Lo usan el camino de audio (`processRecordingSegment`) y el de
+   * texto (`processTextSegment`, F2.1): MISMO analyzer, MISMAS tablas —
+   * sólo cambia de dónde salieron las utterances.
+   *
+   * El analyze es best-effort: un modelo caído se loguea y deja el
+   * segmento persistido sin outputs — nunca tira el procesamiento.
+   */
+  async function analyzeAndPersistWindow(args: {
+    tenantId: string;
+    transmissionId: string;
+    /** Ventana con offsets absolutos inline — input del analyzer. */
+    transcript: string;
+    /** Texto plano nuevo — input de las alertas PE-07. */
+    newText: string;
+    prevContext?: string;
+    /** Contexto de chat ya resuelto (F1.4) — `null` en fuentes sin chat. */
+    chatCtx?: SegmentChatContext | null;
+    /** Etiqueta del warn de analyzer caído (p.ej. 'rec#0', 'tx-1/texto'). */
+    logTag: string;
+    /** `feature` de la facturación AI (usageCtx). */
+    usageFeature: string;
+    summary: ProcessSegmentSummary;
+  }): Promise<void> {
+    const { tenantId, transmissionId, summary } = args;
+    const chatContext =
+      args.chatCtx != null ? formatChatContextBlock(args.chatCtx) : undefined;
+    summary.chatSpike = args.chatCtx?.spike ?? false;
+
+    let analysis: AnalysisResult | null = null;
+    try {
+      analysis = await analyze({
+        transcript: args.transcript,
+        prevContext: args.prevContext,
+        chatContext,
+        usageCtx: {
+          tenantId,
+          transmissionId,
+          feature: args.usageFeature,
+        },
+      });
+    } catch (err) {
+      console.warn(
+        `[AnalysisEngine] analyze falló en ${args.logTag}: ${errMsg(err)}`,
+      );
+    }
+
+    if (analysis) {
+      for (const seg of analysis.segments ?? []) {
+        await segmentsWriter.recordSegment({
+          tenantId,
+          transmissionId,
+          startMs: seg.startMs,
+          endMs: seg.endMs,
+          topic: seg.topic ?? null,
+          summary: seg.summary ?? null,
+          speakers: seg.speakers ?? [],
+          confidence: seg.confidence ?? null,
+        });
+        summary.segmentsWritten++;
+      }
+      for (const m of analysis.moments ?? []) {
+        // F1.4 — boost determinístico por pico de chat: sólo aplica a
+        // moments que solapan la ventana con spike (transcript manda,
+        // chat pondera). Con chatCtx null (fuentes de texto) el boost es
+        // identidad. La señal se persiste en `reason` — la tabla no
+        // tiene columna metadata.
+        const boost = applyChatBoost(m, args.chatCtx ?? null);
+        await store.insertMoment(tenantId, {
+          transmissionId,
+          kind: 'detected',
+          startMs: m.startMs,
+          endMs: m.endMs,
+          title: m.title ?? null,
+          reason: boost.chatSpike
+            ? markChatSpikeReason(m.reason)
+            : (m.reason ?? null),
+          score: boost.score,
+        });
+        summary.momentsWritten++;
+      }
+      // Las citas van a transmission_moments con reason='quote' y
+      // title = texto de la cita (PE-05 las enriquece después).
+      for (const q of analysis.quotes ?? []) {
+        await store.insertMoment(tenantId, {
+          transmissionId,
+          kind: 'detected',
+          startMs: q.startMs,
+          endMs: q.endMs,
+          title: q.text,
+          reason: 'quote',
+          score: null,
+        });
+        summary.quotesWritten++;
+      }
+    }
+
+    // Alertas sobre el texto nuevo — fire-and-forget (PE-07): un fallo de
+    // detección no puede cortar el procesamiento del segmento.
+    if (args.newText) {
+      fireTranscriptAlerts(alertsFn, tenantId, transmissionId, args.newText);
+    }
+  }
 
   async function processRecordingSegment(
     input: ProcessRecordingSegmentInput,
@@ -843,83 +1060,18 @@ export function createAnalysisEngineService(
           );
         }
       }
-      summary.chatSpike = chatCtx?.spike ?? false;
-      const chatContext = chatCtx ? formatChatContextBlock(chatCtx) : undefined;
 
-      // El análisis es best-effort: las utterances ya quedaron persistidas —
-      // el segmento NO "falla" por el modelo caído.
-      let analysis: AnalysisResult | null = null;
-      try {
-        analysis = await analyze({
-          transcript,
-          prevContext: input.prevContext,
-          chatContext,
-          usageCtx: {
-            tenantId,
-            transmissionId,
-            feature: 'live-analysis',
-          },
-        });
-      } catch (err) {
-        console.warn(
-          `[AnalysisEngine] analyze falló en ${recordingId}#${sequence}: ${errMsg(err)}`,
-        );
-      }
-
-      if (analysis) {
-        for (const seg of analysis.segments ?? []) {
-          await segmentsWriter.recordSegment({
-            tenantId,
-            transmissionId,
-            startMs: seg.startMs,
-            endMs: seg.endMs,
-            topic: seg.topic ?? null,
-            summary: seg.summary ?? null,
-            speakers: seg.speakers ?? [],
-            confidence: seg.confidence ?? null,
-          });
-          summary.segmentsWritten++;
-        }
-        for (const m of analysis.moments ?? []) {
-          // F1.4 — boost determinístico por pico de chat: sólo aplica a
-          // moments que solapan la ventana con spike (transcript manda,
-          // chat pondera). La señal se persiste en `reason` — la tabla no
-          // tiene columna metadata.
-          const boost = applyChatBoost(m, chatCtx);
-          await store.insertMoment(tenantId, {
-            transmissionId,
-            kind: 'detected',
-            startMs: m.startMs,
-            endMs: m.endMs,
-            title: m.title ?? null,
-            reason: boost.chatSpike
-              ? markChatSpikeReason(m.reason)
-              : (m.reason ?? null),
-            score: boost.score,
-          });
-          summary.momentsWritten++;
-        }
-        // Las citas van a transmission_moments con reason='quote' y
-        // title = texto de la cita (PE-05 las enriquece después).
-        for (const q of analysis.quotes ?? []) {
-          await store.insertMoment(tenantId, {
-            transmissionId,
-            kind: 'detected',
-            startMs: q.startMs,
-            endMs: q.endMs,
-            title: q.text,
-            reason: 'quote',
-            score: null,
-          });
-          summary.quotesWritten++;
-        }
-      }
-
-      // Alertas sobre el texto nuevo — fire-and-forget (PE-07): un fallo de
-      // detección no puede cortar el procesamiento del segmento.
-      if (newText) {
-        fireTranscriptAlerts(alertsFn, tenantId, transmissionId, newText);
-      }
+      await analyzeAndPersistWindow({
+        tenantId,
+        transmissionId,
+        transcript,
+        newText,
+        prevContext: input.prevContext,
+        chatCtx,
+        logTag: `${recordingId}#${sequence}`,
+        usageFeature: 'live-analysis',
+        summary,
+      });
 
       return summary;
     } finally {
@@ -927,6 +1079,81 @@ export function createAnalysisEngineService(
       // resultado del segmento.
       void fs.unlink(audioPath).catch(() => {});
     }
+  }
+
+  /**
+   * Camino de TEXTO (F2.1 — fuentes sin audio como `article`): las
+   * "utterances" son virtuales — `textToVirtualUtterances` parte el texto
+   * en párrafos con offsets sintéticos proporcionales — y desde ahí corre
+   * EXACTAMENTE el mismo núcleo que el camino de audio: transcript_segments
+   * → analyzer → transmission_segments/moments/quotes + alertas.
+   *
+   * Sin chat (un artículo no tiene audiencia en vivo) — `chatCtx` va en
+   * null y el análisis es idéntico al de un audio sin ingesta. Un texto
+   * vacío no escribe nada (degradación honesta, igual que una
+   * transcripción sin utterances).
+   */
+  async function processTextSegment(
+    input: ProcessTextSegmentInput,
+  ): Promise<ProcessSegmentSummary> {
+    const { tenantId, transmissionId } = input;
+    const summary: ProcessSegmentSummary = {
+      utterancesInserted: 0,
+      segmentsWritten: 0,
+      momentsWritten: 0,
+      quotesWritten: 0,
+      transcript: '',
+      chatSpike: false,
+    };
+
+    const tx = await store.getTransmission(tenantId, transmissionId);
+    if (!tx) {
+      throw new Error(
+        `Transmisión ${transmissionId} no encontrada para el tenant ${tenantId}`,
+      );
+    }
+
+    const utterances = textToVirtualUtterances(input.text);
+    if (!utterances.length) {
+      console.warn(
+        `[AnalysisEngine] ${transmissionId}: texto vacío, no se escribe nada`,
+      );
+      return summary;
+    }
+
+    const speakerLabel = input.speakerLabel?.trim() || 'Artículo';
+    const rows: TranscriptSegmentInsert[] = utterances.map((u) => ({
+      transmissionId,
+      startMs: u.startMs,
+      endMs: u.endMs,
+      speakerLabel,
+      text: u.text,
+      confidence: null,
+    }));
+    await store.insertTranscriptSegments(tenantId, rows);
+    summary.utterancesInserted = rows.length;
+
+    // Ventana con los offsets sintéticos inline — mismo formato que las
+    // líneas de utterances de audio: `[startMs-endMs] Speaker: texto`.
+    const transcript = utterances
+      .map((u) => `[${u.startMs}-${u.endMs}ms] ${speakerLabel}: ${u.text}`)
+      .join('\n');
+    summary.transcript = transcript;
+    const newText = utterances.map((u) => u.text).join('\n');
+
+    await analyzeAndPersistWindow({
+      tenantId,
+      transmissionId,
+      transcript,
+      newText,
+      prevContext: input.prevContext,
+      chatCtx: null,
+      logTag: `${transmissionId}/texto`,
+      usageFeature: 'article-analysis',
+      summary,
+    });
+
+    return summary;
   }
 
   async function processTransmission(input: {
@@ -987,7 +1214,7 @@ export function createAnalysisEngineService(
     return totals;
   }
 
-  return { processRecordingSegment, processTransmission };
+  return { processRecordingSegment, processTextSegment, processTransmission };
 }
 
 export const analysisEngineService = createAnalysisEngineService();

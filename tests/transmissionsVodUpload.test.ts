@@ -59,6 +59,10 @@ import type {
     VodUploadStore,
 } from '../src/server/services/vodUploadService';
 import type { StartLiveStore } from '../src/server/services/startLiveService';
+import type { ScrapedArticle } from '../src/server/services/scraperService';
+import type { ProcessSegmentSummary } from '../src/server/services/analysisEngineService';
+import { createMemoryArticleIngestStore } from './helpers/memoryArticleIngestStore';
+import { createMemoryTransitionRunner } from './helpers/memoryTransitionRunner';
 
 const TENANT_A = '00000000-0000-4000-8000-00000000000a';
 const TENANT_EVIL = '00000000-0000-4000-8000-0000000000ee';
@@ -198,6 +202,29 @@ let vodStore: VodUploadStore;
 let startLiveStore: ReturnType<typeof createMemoryStartLiveStore>;
 let probeBehavior: 'video' | 'no-video' | 'unavailable' = 'video';
 
+// ─── Fakes de la ingesta de artículos (F2.1) ──────────────────────────────────
+
+const SCRAPED: ScrapedArticle = {
+    title: 'El dólar cerró en alza',
+    content: 'Cuerpo de la nota con la información del cierre cambiario.',
+    imageUrl: 'https://elcomercial.com/img/1.jpg',
+    datePublished: '2026-03-01T10:00:00Z',
+};
+
+const ARTICLE_SUMMARY: ProcessSegmentSummary = {
+    utterancesInserted: 2,
+    segmentsWritten: 1,
+    momentsWritten: 1,
+    quotesWritten: 1,
+    transcript: '[0-345ms] elcomercial.com: El dólar cerró en alza',
+    chatSpike: false,
+};
+
+const articleScrape = vi.fn(async (_url: string): Promise<ScrapedArticle> => SCRAPED);
+const articleProcessTextSegment = vi.fn(async (): Promise<ProcessSegmentSummary> => ARTICLE_SUMMARY);
+
+let articleState: ReturnType<typeof createMemoryArticleIngestStore>['state'];
+
 function vodForm(fields: Record<string, string | { data: Uint8Array; name: string }>): FormData {
     const form = new FormData();
     for (const [key, value] of Object.entries(fields)) {
@@ -243,6 +270,22 @@ beforeEach(async () => {
         newId: () => TX_ID,
     };
     transmissionsRouteDeps.startLive = { store: startLiveStore, now: () => NOW };
+    const article = createMemoryArticleIngestStore({
+        programs: [{ id: PROGRAM_A, tenantId: TENANT_A }],
+    });
+    articleState = article.state;
+    transmissionsRouteDeps.article = {
+        store: article.store,
+        scrapeArticle: articleScrape,
+        engine: { processTextSegment: articleProcessTextSegment },
+        transitionRun: createMemoryTransitionRunner({
+            find: (tenantId, transmissionId) =>
+                articleState.transmissions.find(
+                    (t) => t.tenantId === tenantId && t.id === transmissionId,
+                ),
+        }),
+        now: () => NOW,
+    };
 
     const app = express();
     app.use(express.json());
@@ -256,6 +299,7 @@ beforeEach(async () => {
 afterEach(async () => {
     transmissionsRouteDeps.vodUpload = {};
     transmissionsRouteDeps.startLive = {};
+    transmissionsRouteDeps.article = {};
     // fetch usa keep-alive: hay que cortar los sockets o close() espera.
     server.closeAllConnections();
     await new Promise<void>((resolve) => server.close(() => resolve()));
@@ -427,7 +471,14 @@ describe('GET /api/transmissions/sources', () => {
         const json = await res.json();
 
         const byKind = new Map(json.items.map((i: { kind: string }) => [i.kind, i]));
-        expect([...byKind.keys()].sort()).toEqual(['hls', 'kick', 'twitch', 'upload', 'youtube']);
+        expect([...byKind.keys()].sort()).toEqual([
+            'article',
+            'hls',
+            'kick',
+            'twitch',
+            'upload',
+            'youtube',
+        ]);
         expect(byKind.get('youtube')).toMatchObject({ needsResolver: true, supportsLive: true });
         expect(byKind.get('hls')).toMatchObject({ needsResolver: false, supportsLive: true });
         expect(byKind.get('upload')).toMatchObject({ needsResolver: false, supportsLive: false });
@@ -490,5 +541,92 @@ describe('POST /api/transmissions/start-live', () => {
         );
         expect(res.status).toBe(404);
         expect(startLiveStore.runs).toHaveLength(0);
+    });
+});
+
+// ─── POST /article (F2.1) ─────────────────────────────────────────────────────
+
+describe('POST /api/transmissions/article', () => {
+    const ARTICLE_URL = 'https://elcomercial.com/nota/123-inflacion';
+
+    async function postArticle(body: unknown, tenant?: string) {
+        return fetch(`${baseUrl}/api/transmissions/article`, {
+            method: 'POST',
+            headers: {
+                'content-type': 'application/json',
+                ...(tenant ? { 'x-test-tenant': tenant } : {}),
+            },
+            body: JSON.stringify(body),
+        });
+    }
+
+    it('sin autenticación → 401', async () => {
+        const res = await postArticle({ url: ARTICLE_URL });
+        expect(res.status).toBe(401);
+        expect(articleState.transmissions).toHaveLength(0);
+    });
+
+    it('crea la corrida source=article y la deja done tras el análisis → 201', async () => {
+        const res = await postArticle(
+            { url: ARTICLE_URL, programId: PROGRAM_A, name: 'Cierre cambiario' },
+            TENANT_A,
+        );
+        expect(res.status).toBe(201);
+
+        const json = await res.json();
+        expect(json.transmission.source).toBe('article');
+        expect(json.transmission.status).toBe('done');
+        expect(json.transmission.tenantId).toBe(TENANT_A);
+        expect(json.transmission.streamUrl).toBe(ARTICLE_URL);
+        expect(json.transmission.pipelineConfig.article).toMatchObject({
+            url: ARTICLE_URL,
+            title: SCRAPED.title,
+        });
+        expect(json.article.title).toBe(SCRAPED.title);
+        expect(json.analysis).toMatchObject({
+            utterancesInserted: 2,
+            segmentsWritten: 1,
+            momentsWritten: 1,
+            quotesWritten: 1,
+        });
+
+        // El scrape corrió con el tenant del token y el segmento virtual
+        // pasó por el motor con la transmisión recién creada.
+        expect(articleScrape).toHaveBeenCalledWith(ARTICLE_URL, {
+            tenantId: TENANT_A,
+            feature: 'article-ingest',
+        });
+        expect(articleProcessTextSegment).toHaveBeenCalledWith(
+            expect.objectContaining({
+                tenantId: TENANT_A,
+                transmissionId: json.transmission.id,
+                speakerLabel: 'elcomercial.com',
+            }),
+        );
+    });
+
+    it('sin url → 400', async () => {
+        const res = await postArticle({}, TENANT_A);
+        expect(res.status).toBe(400);
+    });
+
+    it('URL de plataforma de live → 400 (va por start-live)', async () => {
+        const res = await postArticle(
+            { url: 'https://www.youtube.com/watch?v=abc' },
+            TENANT_A,
+        );
+        expect(res.status).toBe(400);
+        const json = await res.json();
+        expect(json.error).toMatch(/start-live/);
+        expect(articleState.transmissions).toHaveLength(0);
+    });
+
+    it('programId de otro tenant → 404', async () => {
+        const res = await postArticle(
+            { url: ARTICLE_URL, programId: PROGRAM_FOREIGN },
+            TENANT_A,
+        );
+        expect(res.status).toBe(404);
+        expect(articleState.transmissions).toHaveLength(0);
     });
 });
