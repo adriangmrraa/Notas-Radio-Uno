@@ -308,6 +308,7 @@ describe('artículo → nota: el camino único de F2.2 end-to-end', () => {
                         speakers: s.speakers,
                     })),
             insertPublication: noteMem.store.insertPublication,
+            updateContentVariants: noteMem.store.updateContentVariants,
         };
 
         const attributed: AttributedQuote = {
@@ -330,6 +331,10 @@ describe('artículo → nota: el camino único de F2.2 end-to-end', () => {
                 transmissionId: txId,
                 format: 'completa',
                 tone: 'analitico',
+                // F2.4: el multiplicador es ortogonal a esta prueba — el
+                // test verifica el camino ingesta→nota, no la etapa de
+                // variantes (cubierta en noteFactory.test.ts).
+                withVariants: false,
             },
             {
                 store: noteStore,

@@ -64,6 +64,8 @@ import {
     TONE_PROMPTS,
 } from '../src/server/lib/notePromptPresets';
 import { notesRouter, notesRouteDeps } from '../src/server/routes/notes';
+import type { ContentVariants } from '../src/shared/types';
+import type { EditorialGenerationContext } from '../src/server/services/editorialPromptService';
 import {
     createMemoryNoteFactoryStore,
     seedNoteSegment,
@@ -160,6 +162,10 @@ function makeDeps(store: ReturnType<typeof createMemoryNoteFactoryStore>['store'
         listQuotes: async () => quotes,
         programBelongsToTenant: async (tenantId, programId) =>
             tenantId === T_A && programId === PROGRAM_A,
+        // F2.4: fakes herméticos — ni contentMultiplierService ni la
+        // resolución editorial real corren en tests.
+        generateVariants: async () => FAKE_VARIANTS,
+        editorialContext: async () => EMPTY_EDITORIAL,
         now: () => NOW,
     };
     return { deps, prompts, quotes };
@@ -578,8 +584,190 @@ describe('generateNote', () => {
             status: 'pending_review',
         });
         expect(pub.quotes).toEqual(quotes);
-        // Slot presente (null hasta que PF-09 escriba las variantes).
-        expect(pub).toHaveProperty('contentVariants', null);
+        // F2.4: el slot nace null y el multiplicador (fake en makeDeps) lo
+        // llena por UPDATE en la misma generación.
+        expect(pub.contentVariants).toEqual(FAKE_VARIANTS);
+    });
+});
+
+// ─── F2.4 — multiplicador de variantes post-insert ─────────────────────────────
+// `generateVariants`/`editorialContext` son deps inyectables: los fakes acá
+// son deterministas, nunca el provider real ni la DB editorial. El dep tiene
+// la firma de `generateContentVariants` (title, content, tone, editorial,
+// usageCtx) → el service persiste lo devuelto en contentVariants.
+
+const FAKE_VARIANTS: ContentVariants = {
+    twitterThread: ['tweet 1', 'tweet 2'],
+    instagramCarousel: ['slide 1', 'slide 2'],
+    linkedinPost: 'Post de LinkedIn.',
+    youtubeDescription: 'Descripción YouTube.',
+    newsletterBlurb: 'Blurb newsletter.',
+};
+
+const EMPTY_EDITORIAL: EditorialGenerationContext = {
+    block: '',
+    activeFormats: [],
+    tone: null,
+};
+
+interface VariantCall {
+    title: string;
+    content: string;
+    tone: string;
+    editorial?: EditorialGenerationContext;
+}
+
+describe('generateNote — multiplicador de variantes (F2.4)', () => {
+    it('corre post-insert con título+nota persistida y escribe contentVariants', async () => {
+        const { store, state } = createMemoryNoteFactoryStore();
+        seedTransmission(state);
+        seedSegments(state);
+        const { deps } = makeDeps(store);
+        deps.editorialContext = async () => EMPTY_EDITORIAL;
+        const calls: VariantCall[] = [];
+        deps.generateVariants = async (title, content, tone, editorial) => {
+            calls.push({ title, content, tone, editorial });
+            return FAKE_VARIANTS;
+        };
+
+        const result = await generateNote(
+            { tenantId: T_A, transmissionId: TX_1, format: 'corta' },
+            deps,
+        );
+        const publication = state.publications[0];
+
+        // Recibe la nota YA persistida (título + cuerpo del modelo fake).
+        expect(calls).toEqual([
+            {
+                title: 'Título generado',
+                content: 'Cuerpo de la nota generada.',
+                tone: 'formal',
+                editorial: EMPTY_EDITORIAL,
+            },
+        ]);
+        expect(result.variants).toEqual(FAKE_VARIANTS);
+        expect(result.variantsError).toBeNull();
+        expect(publication.contentVariants).toEqual(FAKE_VARIANTS);
+        // La fila devuelta también refleja el UPDATE — en drizzle el
+        // .returning() del insert quedaba con el snapshot stale en null.
+        expect(result.publication.contentVariants).toEqual(FAKE_VARIANTS);
+    });
+
+    it('el contexto editorial viaja al multiplicador (activeFormats filtra ahí)', async () => {
+        const { store, state } = createMemoryNoteFactoryStore();
+        seedTransmission(state);
+        seedSegments(state);
+        const { deps } = makeDeps(store);
+        const ctx: EditorialGenerationContext = {
+            block: 'LÍNEA DEL CANAL',
+            activeFormats: ['twitter'],
+            tone: 'agitado',
+        };
+        deps.editorialContext = async (tenantId, programId) => {
+            expect(tenantId).toBe(T_A);
+            // El programa efectivo: el de la transmisión cuando el input
+            // no trae programId propio.
+            expect(programId).toBe(PROGRAM_A);
+            return ctx;
+        };
+        const calls: VariantCall[] = [];
+        // El fake emula el filtrado de activeVariantKeys: sólo twitter
+        // activo ⇒ el resto de los campos quedan vacíos.
+        deps.generateVariants = async (_t, _c, tone, editorial) => {
+            calls.push({ title: _t, content: _c, tone, editorial });
+            return {
+                twitterThread: ['sólo twitter'],
+                instagramCarousel: [],
+                linkedinPost: '',
+                youtubeDescription: '',
+                newsletterBlurb: '',
+            };
+        };
+
+        const result = await generateNote(
+            { tenantId: T_A, transmissionId: TX_1, format: 'corta' },
+            deps,
+        );
+
+        // editorial.tone del perfil se usa cuando el caller no pidió tono.
+        expect(calls[0].tone).toBe('agitado');
+        expect(calls[0].editorial).toEqual(ctx);
+        expect(state.publications[0].contentVariants).toMatchObject({
+            twitterThread: ['sólo twitter'],
+        });
+        expect(result.variants?.instagramCarousel).toEqual([]);
+    });
+
+    it('tone explícito del caller gana sobre editorial.tone', async () => {
+        const { store, state } = createMemoryNoteFactoryStore();
+        seedTransmission(state);
+        seedSegments(state);
+        const { deps } = makeDeps(store);
+        deps.editorialContext = async () => ({
+            block: '',
+            activeFormats: [],
+            tone: 'agitado',
+        });
+        const calls: VariantCall[] = [];
+        deps.generateVariants = async (title, content, tone, editorial) => {
+            calls.push({ title, content, tone, editorial });
+            return FAKE_VARIANTS;
+        };
+
+        await generateNote(
+            { tenantId: T_A, transmissionId: TX_1, format: 'corta', tone: 'informal' },
+            deps,
+        );
+        expect(calls[0].tone).toBe('informal');
+    });
+
+    it('fallo de la IA → nota íntegra, variants null y variantsError con el motivo', async () => {
+        const { store, state } = createMemoryNoteFactoryStore();
+        seedTransmission(state);
+        seedSegments(state);
+        const { deps } = makeDeps(store);
+        deps.editorialContext = async () => EMPTY_EDITORIAL;
+        deps.generateVariants = async () => {
+            throw new Error('no_provider_configured');
+        };
+
+        const result = await generateNote(
+            { tenantId: T_A, transmissionId: TX_1, format: 'corta' },
+            deps,
+        );
+        const publication = state.publications[0];
+
+        // La nota se persistió igual — el fallo del multiplicador no rompe.
+        expect(publication.status).toBe('pending_review');
+        expect(publication.contentVariants).toBeNull();
+        expect(result.variants).toBeNull();
+        expect(result.variantsError).toContain('no_provider_configured');
+    });
+
+    it('withVariants:false → el multiplicador no corre', async () => {
+        const { store, state } = createMemoryNoteFactoryStore();
+        seedTransmission(state);
+        seedSegments(state);
+        const { deps } = makeDeps(store);
+        deps.editorialContext = async () => EMPTY_EDITORIAL;
+        let called = 0;
+        deps.generateVariants = async () => {
+            called++;
+            return FAKE_VARIANTS;
+        };
+
+        const result = await generateNote(
+            {
+                tenantId: T_A,
+                transmissionId: TX_1,
+                format: 'corta',
+                withVariants: false,
+            },
+            deps,
+        );
+        expect(called).toBe(0);
+        expect(result.variants).toBeNull();
+        expect(result.variantsError).toBeNull();
     });
 });
 
@@ -621,6 +809,11 @@ describe('POST /api/transmissions/:id/notes', () => {
         notesRouteDeps.programBelongsToTenant = async (tenantId, programId) =>
             tenantId === T_A && programId === PROGRAM_A;
         notesRouteDeps.now = () => NOW;
+        // F2.4: el multiplicador + el contexto editorial son deps
+        // inyectables — ni contentMultiplierService ni la DB editorial
+        // corren en tests.
+        notesRouteDeps.generateVariants = async () => FAKE_VARIANTS;
+        notesRouteDeps.editorialContext = async () => EMPTY_EDITORIAL;
 
         const app = express();
         app.use(express.json());
@@ -637,6 +830,8 @@ describe('POST /api/transmissions/:id/notes', () => {
         notesRouteDeps.listQuotes = undefined;
         notesRouteDeps.editorialBlock = undefined;
         notesRouteDeps.programBelongsToTenant = undefined;
+        notesRouteDeps.generateVariants = undefined;
+        notesRouteDeps.editorialContext = undefined;
         notesRouteDeps.now = undefined;
         server.closeAllConnections();
         await new Promise<void>((resolve) => server.close(() => resolve()));
@@ -757,5 +952,60 @@ describe('POST /api/transmissions/:id/notes', () => {
             T_A,
         );
         expect(res.status).toBe(400);
+    });
+
+    it('F2.4 — por defecto el multiplicador corre y persiste contentVariants', async () => {
+        const res = await postJson(noteUrl(TX_1), { format: 'corta' }, T_A);
+        expect(res.status).toBe(201);
+        const json = await res.json();
+        expect(json.variants).toEqual(FAKE_VARIANTS);
+        expect(json.variantsError).toBeNull();
+        // El UPDATE del service escribió el slot de la publication.
+        expect(state.publications[0].contentVariants).toEqual(FAKE_VARIANTS);
+    });
+
+    it('F2.4 — variants:false no corre el multiplicador', async () => {
+        let called = 0;
+        notesRouteDeps.generateVariants = async () => {
+            called++;
+            return FAKE_VARIANTS;
+        };
+
+        const off = await postJson(
+            noteUrl(TX_1),
+            { format: 'corta', variants: false },
+            T_A,
+        );
+        expect(off.status).toBe(201);
+        expect(called).toBe(0);
+        const json = await off.json();
+        expect(json.variants).toBeNull();
+        expect(state.publications[0].contentVariants).toBeNull();
+    });
+
+    it('F2.4 — fallo del multiplicador → 201 igual con variantsError (la nota queda)', async () => {
+        notesRouteDeps.generateVariants = async () => {
+            throw new Error('no_provider_configured');
+        };
+
+        const res = await postJson(noteUrl(TX_1), { format: 'corta' }, T_A);
+        expect(res.status).toBe(201);
+        const json = await res.json();
+        expect(json.publication.status).toBe('pending_review');
+        expect(json.variants).toBeNull();
+        expect(json.variantsError).toContain('no_provider_configured');
+        // La publicación quedó persistida en el store igual.
+        expect(state.publications).toHaveLength(1);
+        expect(state.publications[0].contentVariants).toBeNull();
+    });
+
+    it('F2.4 — variants que no es boolean → 400', async () => {
+        const badType = await postJson(
+            noteUrl(TX_1),
+            { format: 'corta', variants: 'yes' },
+            T_A,
+        );
+        expect(badType.status).toBe(400);
+        expect(state.publications).toHaveLength(0);
     });
 });
