@@ -162,6 +162,13 @@
       "when": 1794529857957,
       "tag": "0022_fantastic_sentinel",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1795304723022,
+      "tag": "0023_cultured_killraven",
+      "breakpoints": true
     }
   ]
 }
