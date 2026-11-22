@@ -103,7 +103,7 @@ assetsRouter.get(
             if (q.kind !== undefined) {
                 if (typeof q.kind !== 'string' || !isAssetKind(q.kind)) {
                     res.status(400).json({
-                        error: "kind inválido ('clip'|'note'|'flyer'|'post')",
+                        error: "kind inválido ('clip'|'note'|'flyer'|'post'|'image')",
                     });
                     return;
                 }

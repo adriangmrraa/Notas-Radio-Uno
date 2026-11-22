@@ -38,12 +38,15 @@
  * `publicPath` (`/output/<basename>`) es lo que `publications.image_url`
  * consume cuando el caller decide guardarla.
  *
- * HOOK DOCUMENTADO (F3.1): el ledger `assets` todavía no soporta
- * `kind='image'` (ASSET_KINDS = clip|note|flyer|post). Cuando lo haga, la
- * resolución exitosa debería registrar `upsertAsset({kind:'image',
- * sourceTable:'publications', refId:<publicationId>,
- * payload:{imagePath, imageSource: source}})` — por eso el servicio ya
- * devuelve `source`/`path`/`publicPath` normalizados.
+ * HOOK F3.1 IMPLEMENTADO: el ledger `assets` ya soporta `kind='image'` y
+ * `imageSourceResolver` registra allí las imágenes producidas —
+ * `upsert({sourceTable:'publications', refId:v5(<publicationId>:image),
+ * payload:{imagePath, imageSource, publicationId}})` cuando la nota ya
+ * existe (el ref se DERIVA: la UNIQUE no incluye kind y el crudo
+ * colisionaría con el asset kind='note' de la misma publicación), o
+ * `{sourceTable:'assets', refId:v5(sha256(bytes))}` cuando todavía no hay
+ * publicación. Este servicio sigue siendo la etapa web/IA/placeholder que
+ * el resolver compone detrás de las fuentes reales (personas/assets).
  *
  * Patrón del repo: `ArticleImageStore` + impl drizzle + deps inyectables
  * (`searchWebImage`, `downloadImage`, `generateImage`, `renderPlaceholder`,
@@ -418,8 +421,10 @@ const IMAGE_PAYLOAD_KEYS = ['imagePath', 'flyerPath'] as const;
  * `payload` del asset → path de imagen usable: el archivo existe, es un
  * archivo (no un directorio) y sus primeros bytes firman como raster
  * (`sniffImageExt`) — un `.mp4` renombrado `.jpg` no engaña el chequeo.
+ * Exportado para `imageSourceResolver` (F3.1), que aplica la misma regla
+ * a los assets kind='image' aprobados del ledger.
  */
-function imagePathFromPayload(payload: unknown): string | null {
+export function imagePathFromPayload(payload: unknown): string | null {
     if (!payload || typeof payload !== 'object') return null;
     const record = payload as Record<string, unknown>;
     for (const key of IMAGE_PAYLOAD_KEYS) {
@@ -490,9 +495,10 @@ export function sniffImageExt(
 /**
  * Persiste el binario en `outputDir` y devuelve {path, publicPath}.
  * La extensión sale de la firma real (`.jpg` si los bytes no firman —
- * el placeholder canvas siempre es JPEG).
+ * el placeholder canvas siempre es JPEG). Exportado para
+ * `imageSourceResolver` (F3.1): las fotos de persona se persisten igual.
  */
-function persistImage(
+export function persistImage(
     outputDir: string,
     newId: () => string,
     buf: Buffer,
