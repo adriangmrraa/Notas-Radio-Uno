@@ -65,6 +65,29 @@ async function getAlertKeywords(tenantId: string): Promise<string[]> {
   }
 }
 
+// ---------------------------------------------------------------------------
+// F4.2 — ALCANCE DE ESTE ARCHIVO (decisión documentada en
+// docs/auditoria-legacy-pipeline.md §1.4):
+//
+// `AutoPipeline` NO es borrable directo: `jobSchedulerService` lo instancia
+// para correr los scheduled jobs (`/api/jobs` + ScheduledJobsPage), que son
+// una feature viva conservada por la auditoría — tienen job_executions,
+// notificaciones, límites de plan (maxScheduledJobs) y usage tracking
+// propios que el pipeline unificado de transmisiones no reemplaza 1:1
+// (detectLiveStream+retry con backoff y la semántica `pipelineConfig` del
+// job no existen en transmissionScheduler).
+//
+// Por eso este archivo queda SOLO como runtime de scheduled jobs:
+//   - Su superficie manual (POST /api/pipeline/*, monolito App.tsx,
+//     PipelineProvider + polling) fue eliminada en F4.2.
+//   - Su trigger de agentes via `node_order` (pipeline_configs) migra a
+//     hook points del pipeline unificado en F4.3.
+//
+// Si en una época futura los scheduled jobs migran al pipeline unificado
+// (transmissionSchedulerService + transmissionService), este archivo se
+// borra completo junto con jobSchedulerService.startJob/stopJob.
+// ---------------------------------------------------------------------------
+
 /**
  * Clase principal del pipeline autónomo.
  *

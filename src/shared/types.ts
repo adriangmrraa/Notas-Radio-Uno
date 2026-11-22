@@ -310,12 +310,11 @@ export interface NewsGenerationOptions {
   usageContext?: AiUsageContext;
 }
 
-// Webhook settings
+// Webhook settings — F4.2: las 3 keys de los botones manuales murieron con
+// routes/generate.ts; sólo `webhook_pipeline` sigue viva (publishService +
+// AutoPipeline de scheduled jobs).
 export interface WebhookSettings {
   webhook_pipeline: string;
-  webhook_nuevo_boton: string;
-  webhook_viejo_boton: string;
-  webhook_tercer_boton: string;
 }
 
 // Pipeline Editor & Custom Agents

@@ -48,7 +48,7 @@ export function SettingsPage() {
     const { fetchApi } = useApi();
     const { user } = useAuth();
     const [activeTab, setActiveTab] = useState<'general' | 'webhooks' | 'apikeys' | 'team' | 'branding' | 'alertas' | 'autopublish'>('general');
-    const [webhooks, setWebhooks] = useState({ webhook_pipeline: '', webhook_nuevo_boton: '', webhook_viejo_boton: '', webhook_tercer_boton: '' });
+    const [webhooks, setWebhooks] = useState<Record<string, string>>({ webhook_pipeline: '' });
     const [saving, setSaving] = useState(false);
     const [saved, setSaved] = useState(false);
     const [saveError, setSaveError] = useState('');
