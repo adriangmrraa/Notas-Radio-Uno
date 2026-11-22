@@ -242,8 +242,8 @@ class FakeSocket implements TwitchIrcSocket {
         this.emitLocal('close' as never);
     }
 
-    /** Simula bytes entrantes del server. */
-    pushData(data: string) {
+    /** Simula bytes entrantes del server (string o fragmento crudo). */
+    pushData(data: string | Buffer) {
         this.emitLocal('data' as never, Buffer.from(data) as never);
     }
     pushLine(line: string) {
@@ -475,6 +475,43 @@ describe('twitchChatIngester (socket fake)', () => {
         });
         expect(rig.emitted[1].externalId).toBe('m2');
         await rig.ingester.stop();
+    });
+
+    it('char UTF-8 multibyte partido entre chunks → emoji intacto, sin U+FFFD', async () => {
+        const rig = makeIngester({ neverSleep: true });
+        const startP = rig.ingester.start(rig.ctx);
+        await vi.waitFor(() => expect(rig.sockets).toHaveLength(1));
+        const s = rig.nextSocket();
+        s.welcome();
+        await startP;
+
+        const bytes = Buffer.from(
+            `${privmsgLine({ id: 'm-emoji', text: 'vamos 🚀🚀 argentina' })}\r\n`,
+            'utf8',
+        );
+        // 🚀 = F0 9F 9A 80 — corte a mitad del primer emoji.
+        const cut = bytes.indexOf(0xf0) + 2;
+        s.pushData(bytes.subarray(0, cut));
+        s.pushData(bytes.subarray(cut));
+
+        await vi.waitFor(() => expect(rig.emitted).toHaveLength(1));
+        expect(rig.emitted[0].text).toBe('vamos 🚀🚀 argentina');
+        expect(rig.emitted[0].text).not.toContain('�');
+        await rig.ingester.stop();
+    });
+
+    it('stop() durante la espera del welcome → destruye el socket fresco', async () => {
+        const rig = makeIngester({ neverSleep: true });
+        const startP = rig.ingester.start(rig.ctx);
+        await vi.waitFor(() => expect(rig.sockets).toHaveLength(1));
+        // Sin welcome todavía: openSession está en el race cuando cae stop().
+        // `session` aún es null — sin el check el socket queda colgado.
+        const stopP = rig.ingester.stop();
+        const result = await startP;
+        await stopP;
+
+        expect(result.status).toBe('unavailable');
+        expect(rig.nextSocket().destroyed).toBe(true);
     });
 
     it('close del socket → reconecta con backoff y re-handshake', async () => {

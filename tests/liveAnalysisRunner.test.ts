@@ -78,6 +78,7 @@ function makeSummary(overrides: Partial<ProcessSegmentSummary> = {}): ProcessSeg
         momentsWritten: 2,
         quotesWritten: 1,
         transcript: '[0-1000ms] A: hola',
+        chatSpike: false,
         ...overrides,
     };
 }

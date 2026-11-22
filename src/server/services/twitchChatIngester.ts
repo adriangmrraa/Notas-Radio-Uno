@@ -40,6 +40,7 @@
  * auth fallida es fatal → no reintenta (config rota, no red caída).
  */
 import { createHash } from 'node:crypto';
+import { StringDecoder } from 'node:string_decoder';
 import tls from 'node:tls';
 
 import { log, type Logger } from '../lib/logger.js';
@@ -460,6 +461,10 @@ export function createTwitchChatIngester(
       return { outcome: 'connect_failed', reason: 'stopped' };
     }
 
+    // StringDecoder retiene chars UTF-8 multibyte partidos entre chunks —
+    // el chat de Twitch es denso en emojis (4 bytes) y un corte a mitad
+    // de char persistiría U+FFFD en live_chat_messages.
+    const decoder = new StringDecoder('utf8');
     let buffer = '';
     let fatal = false;
     let welcomed = false;
@@ -535,7 +540,8 @@ export function createTwitchChatIngester(
     }
 
     socket.on('data', (chunk: unknown) => {
-      buffer += typeof chunk === 'string' ? chunk : (chunk as Buffer).toString('utf8');
+      buffer +=
+        typeof chunk === 'string' ? chunk : decoder.write(chunk as Buffer);
       let idx = buffer.indexOf('\n');
       while (idx >= 0) {
         const line = buffer.slice(0, idx);
@@ -574,6 +580,17 @@ export function createTwitchChatIngester(
       welcome,
       interruptibleSleep(WELCOME_TIMEOUT_MS).then(() => 'timeout' as const),
     ]);
+    // `stop()` durante la espera del welcome: `session` todavía no existe
+    // para que stop() la destruya — sin este check el socket fresco queda
+    // colgado hasta el ping timeout de Twitch.
+    if (stopped) {
+      try {
+        socket.destroy();
+      } catch {
+        /* noop */
+      }
+      return { outcome: 'connect_failed', reason: 'stopped' };
+    }
     if (outcome === 'fatal') {
       try {
         socket.destroy();
