@@ -870,3 +870,50 @@ describe('resolveImageSource — aislamiento por tenant', () => {
         expect(fs.readFileSync(r.path)).toEqual(PNG_BYTES);
     });
 });
+
+// ─── skipStages — self-regeneration de un image (M1) ─────────────────────────
+//
+// Regenerar un asset kind='image' debe PRODUCIR una imagen nueva: la etapa
+// 'asset' sólo re-elige aprobados existentes — elegirse a sí mismo es un
+// no-op silencioso y elegir otro es un swap (trabajo de choose-image).
+
+describe('resolveImageSource — skipStages', () => {
+    it("skipStages:['asset'] no re-elige aprobados — produce imagen nueva", async () => {
+        const assetFile = path.join(outputDir, 'aprobada.jpg');
+        fs.writeFileSync(assetFile, JPEG_BYTES);
+        seedImageAsset(T_A, '00000000-0000-4000-8000-0000000000aa', {
+            imagePath: assetFile,
+        });
+        const { deps, calls } = makeDeps();
+
+        const r = await resolveImageSource(
+            { ...INPUT, personsDetected: [], skipStages: ['asset'] },
+            deps,
+        );
+
+        // La etapa asset no corrió: no hay attempt 'asset' ni assetId.
+        expect(r.source).not.toBe('asset');
+        expect(r.assetId).toBeUndefined();
+        expect(r.attempts.map(stage)).not.toContain('asset:ok');
+        // Cayó a la cola: web (la primera de la cadena F2.3).
+        expect(r.source).toBe('web');
+        expect(calls.search).toBe(1);
+    });
+
+    it("sin skipStages el mismo pool aprobado sí gana (control)", async () => {
+        const assetFile = path.join(outputDir, 'aprobada.jpg');
+        fs.writeFileSync(assetFile, JPEG_BYTES);
+        seedImageAsset(T_A, '00000000-0000-4000-8000-0000000000aa', {
+            imagePath: assetFile,
+        });
+        const { deps } = makeDeps();
+
+        const r = await resolveImageSource(
+            { ...INPUT, personsDetected: [] },
+            deps,
+        );
+
+        expect(r.source).toBe('asset');
+        expect(r.path).toBe(assetFile);
+    });
+});

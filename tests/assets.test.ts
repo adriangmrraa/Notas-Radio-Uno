@@ -1099,6 +1099,8 @@ describe('F3.3 image endpoints', () => {
             resolveImage: undefined,
             uploadOutputDir: undefined,
             uploadNewId: undefined,
+            getPublication: undefined,
+            addEditHistory: undefined,
         });
         vi.restoreAllMocks();
         server.closeAllConnections();
@@ -1167,8 +1169,11 @@ describe('F3.3 image endpoints', () => {
 
         const resolveImage = vi.fn(async () => fakeResolved());
         const updatePub = vi.fn(async () => ({}));
+        const addHistory = vi.fn(async () => ({}));
         assetsAiRouteDeps.resolveImage = resolveImage as never;
         assetsAiRouteDeps.updatePublicationContent = updatePub;
+        assetsAiRouteDeps.getPublication = async () => ({ id: PUB_1 });
+        assetsAiRouteDeps.addEditHistory = addHistory;
 
         const res = await postJson(`/api/assets/${note.id}/regenerate-image`, {});
         expect(res.status).toBe(202);
@@ -1176,6 +1181,7 @@ describe('F3.3 image endpoints', () => {
         expect(json.source).toBe('ai');
         expect(json.publicPath).toBe('/output/resolved-new.png');
         // El resolver corrió con el contexto de la publicación (refId).
+        // Una nota NO salta etapas — el pool aprobado es fuente legítima.
         expect(resolveImage).toHaveBeenCalledWith(
             expect.objectContaining({
                 tenantId: T_A,
@@ -1184,11 +1190,18 @@ describe('F3.3 image endpoints', () => {
                 content: 'Cuerpo de la nota.',
             }),
         );
+        expect((resolveImage.mock.calls[0][0] as { skipStages?: string[] }).skipStages).toBeUndefined();
         // Write-through a la fila fuente: lo que ReviewPage muestra.
         expect(updatePub).toHaveBeenCalledWith(PUB_1, T_A, {
             imagePath: '/tmp/resolved-new.png',
             imageUrl: '/output/resolved-new.png',
         });
+        // El swap quedó registrado en el historial de edición.
+        expect(addHistory).toHaveBeenCalledWith(
+            PUB_1,
+            T_A,
+            expect.objectContaining({ action: 'image_edit' }),
+        );
     });
 
     it('regenerate-image en image mergea el payload y propaga a la publicación si cuelga de una', async () => {
@@ -1207,11 +1220,16 @@ describe('F3.3 image endpoints', () => {
         });
         const resolveImage = vi.fn(async () => fakeResolved({ source: 'web', sourceUrl: 'https://img.example/x.png' }));
         const updatePub = vi.fn(async () => ({}));
+        const addHistory = vi.fn(async () => ({}));
         assetsAiRouteDeps.resolveImage = resolveImage as never;
         assetsAiRouteDeps.updatePublicationContent = updatePub;
+        assetsAiRouteDeps.addEditHistory = addHistory;
 
         const res = await postJson(`/api/assets/${imageAsset.id}/regenerate-image`, {});
         expect(res.status).toBe(202);
+        // M1: self-regeneration salta la etapa 'asset' — producir imagen
+        // nueva, no re-elegir aprobados (self = no-op, otro = swap).
+        expect((resolveImage.mock.calls[0][0] as { skipStages?: string[] }).skipStages).toEqual(['asset']);
         // El payload mergea el archivo nuevo y preserva publicationId.
         const row = state.assets.find((a) => a.id === imageAsset.id)!;
         expect(row.payload.imagePath).toBe('/tmp/resolved-new.png');
@@ -1219,11 +1237,16 @@ describe('F3.3 image endpoints', () => {
         expect(row.payload.imageSource).toBe('web');
         expect(row.payload.sourceUrl).toBe('https://img.example/x.png');
         expect(row.payload.publicationId).toBe(PUB_1);
-        // Cuelga de publicación → write-through.
+        // Cuelga de publicación → write-through + entrada de historial.
         expect(updatePub).toHaveBeenCalledWith(PUB_1, T_A, {
             imagePath: '/tmp/resolved-new.png',
             imageUrl: '/output/resolved-new.png',
         });
+        expect(addHistory).toHaveBeenCalledWith(
+            PUB_1,
+            T_A,
+            expect.objectContaining({ action: 'image_edit' }),
+        );
     });
 
     it('regenerate-image rechaza kinds sin imagen y es tenant-safe', async () => {
@@ -1247,16 +1270,19 @@ describe('F3.3 image endpoints', () => {
         expect((await postJson('/api/assets/no-uuid/regenerate-image', {})).status).toBe(400);
     });
 
-    it('regenerate-image en note falla 404 si la publicación ya no existe (no fabrica)', async () => {
+    it('regenerate-image en note falla 404 si la publicación no existe — ANTES de resolver', async () => {
         seedAssetPublication(state, { id: PUB_1, tenantId: T_A });
         await syncAssets({ tenantId: T_A }, { store: assetsRouteDeps.store });
         const note = state.assets.find((a) => a.kind === 'note')!;
-        assetsAiRouteDeps.resolveImage = vi.fn(async () => fakeResolved()) as never;
-        assetsAiRouteDeps.updatePublicationContent = async () => null;
+        const resolveImage = vi.fn(async () => fakeResolved());
+        assetsAiRouteDeps.resolveImage = resolveImage as never;
+        assetsAiRouteDeps.getPublication = async () => null;
 
         const res = await postJson(`/api/assets/${note.id}/regenerate-image`, {});
         expect(res.status).toBe(404);
         expect((await res.json()).code).toBe('publication_not_found');
+        // M3: la cadena NO corrió — sin gasto de provider ni archivos huérfanos.
+        expect(resolveImage).not.toHaveBeenCalled();
     });
 
     // ── POST /:id/choose-image ────────────────────────────────────────
@@ -1275,7 +1301,9 @@ describe('F3.3 image endpoints', () => {
             payload: { imagePath: realPath, publicPath: '/output/real.png' },
         });
         const updatePub = vi.fn(async () => ({ id: PUB_1 }));
+        const addHistory = vi.fn(async () => ({}));
         assetsAiRouteDeps.updatePublicationContent = updatePub;
+        assetsAiRouteDeps.addEditHistory = addHistory;
 
         const res = await postJson(`/api/assets/${imageAsset.id}/choose-image`, {
             publicationId: PUB_1,
@@ -1286,6 +1314,12 @@ describe('F3.3 image endpoints', () => {
             imagePath: realPath,
             imageUrl: '/output/real.png',
         });
+        // El swap quedó registrado en el historial de la publicación.
+        expect(addHistory).toHaveBeenCalledWith(
+            PUB_1,
+            T_A,
+            expect.objectContaining({ action: 'image_edit' }),
+        );
     });
 
     it('choose-image valida kind, imagen usable, publicación y tenant', async () => {

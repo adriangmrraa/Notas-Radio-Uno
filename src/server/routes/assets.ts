@@ -33,11 +33,15 @@
  *   (idempotente). 201 { asset } / 400 sin archivo o no-imagen.
  *
  *   POST /:id/regenerate-image → note: corre `resolveImageSource` con el
- *   contexto de la publicación y escribe `image_path`/`image_url` en la
- *   fila fuente (el resolver además upsertea su asset kind='image');
- *   image: re-resuelve con el contexto del asset y mergea el nuevo
+ *   contexto de la publicación (pre-valida que exista ANTES de gastar
+ *   provider/archivos) y escribe `image_path`/`image_url` en la fila
+ *   fuente + entrada `image_edit` en su historial;
+ *   image: re-resuelve SALTANDO la etapa 'asset' (`skipStages`) —
+ *   regenerar produce imagen nueva, no re-elige aprobados (self=no-op,
+ *   otro=swap de choose-image) — y mergea el nuevo
  *   `imagePath`/`publicPath`/`imageSource` en su payload (si cuelga de
- *   una publicación también hace write-through). 202 / 400 / 404 / 422.
+ *   una publicación también hace write-through + historial).
+ *   202 / 400 / 404 / 422.
  *
  *   POST /:id/choose-image { publicationId } → asigna un asset
  *   `kind='image'` como imagen de una publicación del tenant
@@ -75,7 +79,12 @@ import { generateTextWithFallback } from '../services/aiSdkService.js';
 import { clipRenderQueueService, type ClipRenderJob } from '../services/clipRenderQueueService.js';
 import { generateImage, type GenerateImageResult } from '../services/imageModelService.js';
 import { getClipById } from '../services/clipService.js';
-import { updatePublicationContent } from '../services/databaseService.js';
+import {
+    addEditHistoryEntry,
+    getReviewPublicationById,
+    updatePublicationContent,
+} from '../services/databaseService.js';
+import type { EditHistoryEntry } from '../../shared/types.js';
 import {
     imageAssetRefId,
     resolveImageSource,
@@ -121,6 +130,17 @@ export const assetsAiRouteDeps: {
     uploadOutputDir?: string;
     /** F3.3: generador de ids del nombre de archivo (tests deterministas). */
     uploadNewId?: () => string;
+    /**
+     * F3.3: get de publicación — pre-valida que la fila fuente exista
+     * ANTES de correr la cadena de resolución (provider + archivos).
+     */
+    getPublication?: (id: string, tenantId: string) => Promise<unknown | null>;
+    /** F3.3: append al historial de edición de la publicación (image swap). */
+    addEditHistory?: (
+        id: string,
+        tenantId: string,
+        entry: EditHistoryEntry,
+    ) => Promise<unknown | null>;
 } = {};
 
 // ------------------------------------------------------------------
@@ -563,16 +583,20 @@ assetsRouter.post(
 // POST /api/assets/:id/regenerate-image — F3.3: corre la cadena
 // `resolveImageSource` (sin lógica nueva — se consume tal cual):
 //
-//   - note (source_table='publications'): resuelve con el contexto de la
-//     publicación (refId → publicationId, payload.content, title) y
-//     escribe `image_path`/`image_url` en la fila fuente — el picker de
-//     ReviewPage ve la imagen nueva al instante. El resolver además
-//     registra/upsertea el asset kind='image' derivado (trazabilidad).
+//   - note (source_table='publications'): PRE-VALIDA que la publicación
+//     exista antes de gastar provider/archivos; resuelve con su contexto
+//     (refId → publicationId, payload.content, title) y escribe
+//     `image_path`/`image_url` en la fila fuente + entrada `image_edit`
+//     en su historial — el picker de ReviewPage la ve al instante. El
+//     resolver además registra/upsertea el asset kind='image' derivado.
 //   - image: re-resuelve con su propio contexto (transmissionId,
-//     publicationId del payload si lo tiene) y mergea
+//     publicationId del payload si lo tiene) SALTANDO la etapa 'asset'
+//     (`skipStages`) — regenerar produce una imagen NUEVA: re-elegirse a
+//     sí mismo sería un no-op silencioso y re-elegir otro aprobado es un
+//     swap, que es trabajo de choose-image. Mergea
 //     `imagePath`/`publicPath`/`imageSource` en payload; si cuelga de una
-//     publicación también hace el write-through. La imagen producida se
-//     registra además como su propia fila del ledger (contrato F3.1) —
+//     publicación también hace write-through + historial. La imagen
+//     producida se registra como su propia fila del ledger (F3.1) —
 //     puede aparecer una fila extra en la bandeja, es la traza.
 // ------------------------------------------------------------------
 assetsRouter.post(
@@ -608,6 +632,22 @@ assetsRouter.post(
                     ? asset.payload.publicationId
                     : null;
 
+            // Pre-validación: la nota apunta a una publicación viva ANTES
+            // de correr la cadena (web/IA gastan provider y escriben
+            // archivos que quedarían huérfanos si la fila no existe).
+            const getPub =
+                assetsAiRouteDeps.getPublication ?? getReviewPublicationById;
+            if (isNote) {
+                const existing = await getPub(asset.refId, tenantId);
+                if (!existing) {
+                    res.status(404).json({
+                        error: 'Publicacion asociada no encontrada',
+                        code: 'publication_not_found',
+                    });
+                    return;
+                }
+            }
+
             const input: ResolveImageSourceInput = {
                 tenantId,
                 transmissionId: asset.transmissionId,
@@ -617,6 +657,13 @@ assetsRouter.post(
                         ? asset.payload.content
                         : '',
                 publicationId: isNote ? asset.refId : payloadPublicationId,
+                // Self-regeneration: la etapa 'asset' sólo RE-ELIGE
+                // aprobados existentes — elegirse a sí mismo es un no-op
+                // silencioso y elegir otro es un swap (trabajo de
+                // choose-image). Regenerar = producir imagen nueva.
+                ...(asset.kind === 'image'
+                    ? { skipStages: ['asset' as const] }
+                    : {}),
             };
             const resolveImage =
                 assetsAiRouteDeps.resolveImage ?? resolveImageSource;
@@ -625,7 +672,13 @@ assetsRouter.post(
             const updatePub =
                 assetsAiRouteDeps.updatePublicationContent ??
                 updatePublicationContent;
+            const addHistory =
+                assetsAiRouteDeps.addEditHistory ?? addEditHistoryEntry;
             if (isNote) {
+                // El write-through NO filtra por status de la publicación:
+                // el swap de imagen es intencional post-review — la imagen
+                // no es contenido editorial nuevo, es presentación de la
+                // nota ya revisada (approved/published/rejected igual).
                 const publication = await updatePub(asset.refId, tenantId, {
                     imagePath: result.path,
                     imageUrl: result.publicPath,
@@ -637,6 +690,12 @@ assetsRouter.post(
                     });
                     return;
                 }
+                await addHistory(asset.refId, tenantId, {
+                    action: 'image_edit',
+                    prompt: `Imagen regenerada por cadena de fuentes (${result.source})`,
+                    timestamp: new Date().toISOString(),
+                    by: req.auth!.userId,
+                });
                 res.status(202).json({
                     status: 'resolved',
                     source: result.source,
@@ -665,11 +724,21 @@ assetsRouter.post(
             }
             // Si el asset cuelga de una publicación, la imagen nueva se
             // escribe también en la fila fuente — la nota la muestra.
+            // Mismo criterio que la nota: sin gate de status — el swap de
+            // imagen es presentación post-review, no contenido nuevo.
             if (payloadPublicationId) {
-                await updatePub(payloadPublicationId, tenantId, {
+                const publication = await updatePub(payloadPublicationId, tenantId, {
                     imagePath: result.path,
                     imageUrl: result.publicPath,
                 });
+                if (publication) {
+                    await addHistory(payloadPublicationId, tenantId, {
+                        action: 'image_edit',
+                        prompt: `Imagen regenerada por cadena de fuentes (${result.source})`,
+                        timestamp: new Date().toISOString(),
+                        by: req.auth!.userId,
+                    });
+                }
             }
             res.status(202).json({
                 status: 'resolved',
@@ -752,6 +821,10 @@ assetsRouter.post(
             const updatePub =
                 assetsAiRouteDeps.updatePublicationContent ??
                 updatePublicationContent;
+            // El swap de imagen NO filtra por status de la publicación:
+            // es intencional post-review — la imagen no es contenido
+            // editorial nuevo (el texto ya pasó revisión), es
+            // presentación; aplica aunque esté approved/published/rejected.
             const publication = await updatePub(body.publicationId, tenantId, {
                 imagePath,
                 imageUrl: publicPath,
@@ -763,6 +836,14 @@ assetsRouter.post(
                 });
                 return;
             }
+            const addHistory =
+                assetsAiRouteDeps.addEditHistory ?? addEditHistoryEntry;
+            await addHistory(body.publicationId, tenantId, {
+                action: 'image_edit',
+                prompt: `Imagen elegida del ledger: ${asset.title ?? asset.id}`,
+                timestamp: new Date().toISOString(),
+                by: req.auth!.userId,
+            });
             res.status(200).json({ publication });
         } catch (error) {
             handleError(res, error, 'Error al asignar la imagen');
