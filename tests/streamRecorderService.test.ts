@@ -685,8 +685,9 @@ describe('startRecording — loop de captura', () => {
 
             const dir = storage.publicPath(`${TENANT_A}/${TX_A}`);
             await writeFile(path.join(dir, segNameAt(T0 + 1_000)), Buffer.alloc(80));
-            await tick(30);
-            expect(state.segments).toHaveLength(1);
+            // El scanner detecta el segmento en su próximo poll — bajo carga
+            // de la suite completa 30ms fijos no alcanzan (flake).
+            await vi.waitFor(() => expect(state.segments).toHaveLength(1));
 
             nowMs = T0 + 5_000;
             await vi.waitFor(() => {

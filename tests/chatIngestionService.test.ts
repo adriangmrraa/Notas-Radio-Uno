@@ -36,7 +36,7 @@ const WINDOW = 60_000;
 // ─── Fakes ──────────────────────────────────────────────────────────────────
 
 function nullFactories(): Record<StreamSourceKind, ChatIngesterFactory | null> {
-  return { youtube: null, twitch: null, kick: null, hls: null, upload: null };
+  return { youtube: null, twitch: null, kick: null, hls: null, upload: null, article: null };
 }
 
 interface FakeIngester extends ChatIngester {

@@ -511,7 +511,7 @@ export interface SerializedTransmission {
     tenantId: string;
     programId: string | null;
     scheduledTransmissionId: string | null;
-    source: 'live_capture' | 'vod_upload' | 'manual';
+    source: 'live_capture' | 'vod_upload' | 'manual' | 'article';
     status: TransmissionStatus;
     streamUrl: string | null;
     crudoRef: string | null;

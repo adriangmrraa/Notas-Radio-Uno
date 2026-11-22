@@ -158,16 +158,18 @@ export type FaceEnrollmentStatus = (typeof FaceEnrollmentStatus)[keyof typeof Fa
 
 // ── TransmissionSource ────────────────────────────────────────────────────────
 // Origen de una corrida de transmisión: captura en vivo (agenda/auto-start),
-// upload de un VOD, o disparo manual.
+// upload de un VOD, disparo manual, o artículo web ingerido (F2.1).
 export const transmissionSourceEnum = pgEnum('TransmissionSource', [
   'live_capture',
   'vod_upload',
   'manual',
+  'article',
 ]);
 export const TransmissionSource = {
   live_capture: 'live_capture',
   vod_upload: 'vod_upload',
   manual: 'manual',
+  article: 'article',
 } as const;
 export type TransmissionSource = (typeof TransmissionSource)[keyof typeof TransmissionSource];
 

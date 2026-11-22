@@ -17,6 +17,8 @@ import type { PublicationSource } from '../../src/server/db/schema/enums';
 
 export interface MemoryNoteTransmissionRow extends NoteTransmission {
     tenantId: string;
+    /** F2.1/F2.2: la fuente (live_capture | vod_upload | manual | article). */
+    source?: string;
 }
 
 export interface MemoryNoteSegmentRow extends NoteSegment {
@@ -88,7 +90,7 @@ export function createMemoryNoteFactoryStore(): {
                 status: v.status,
                 editHistory: [],
                 quoteFlyerPaths: [],
-                contentVariants: null,
+                contentVariants: v.contentVariants ?? null,
                 createdAt: new Date(),
             };
             state.publications.push(row);
