@@ -266,6 +266,8 @@ beforeEach(async () => {
             probeBehavior === 'unavailable'
                 ? null
                 : { hasVideo: probeBehavior === 'video', durationMs: 60_000 },
+        // La guardia anti-SSRF resuelve el host sin DNS real.
+        dnsLookup: async () => [{ address: '93.184.216.34', family: 4 }],
         now: () => NOW,
         newId: () => TX_ID,
     };
@@ -278,6 +280,7 @@ beforeEach(async () => {
         store: article.store,
         scrapeArticle: articleScrape,
         engine: { processTextSegment: articleProcessTextSegment },
+        dnsLookup: async () => [{ address: '93.184.216.34', family: 4 }],
         transitionRun: createMemoryTransitionRunner({
             find: (tenantId, transmissionId) =>
                 articleState.transmissions.find(
@@ -452,6 +455,19 @@ describe('POST /api/transmissions/vod-upload', () => {
         const json = await res.json();
         expect(json.transmission.streamUrl).toBe('vod://upload/programa.mp4');
         expect(vodState.segments[0].fileRef).toBe('vod/seg-00001.mp4');
+    });
+
+    it('vodUrl a IP literal interna → 400 sin fetch (anti-SSRF)', async () => {
+        const fetchSpy = vi.fn() as unknown as typeof fetch;
+        transmissionsRouteDeps.vodUpload.fetchImpl = fetchSpy;
+
+        const res = await postVodUpload(
+            vodForm({ vodUrl: 'https://169.254.169.254/latest/meta-data' }),
+            TENANT_A,
+        );
+        expect(res.status).toBe(400);
+        expect(fetchSpy).not.toHaveBeenCalled();
+        expect(vodState.bundles).toHaveLength(0);
     });
 });
 

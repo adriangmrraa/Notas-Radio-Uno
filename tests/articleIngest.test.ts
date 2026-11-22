@@ -80,10 +80,16 @@ const ANALYSIS: AnalysisResult = {
  * ingesta — el transmissionId lo genera `createArticleTransmission` dentro
  * de ingestArticle (en prod ambas son la misma DB).
  */
+/** DNS público stub — la guardia anti-SSRF resuelve sin red real. */
+const PUBLIC_DNS: ArticleIngestDeps['dnsLookup'] = async () => [
+    { address: '93.184.216.34', family: 4 },
+];
+
 function makeDeps(opts: {
     scrapeArticle?: ArticleIngestDeps['scrapeArticle'];
     analyze?: (input: { transcript: string }) => Promise<AnalysisResult>;
     engine?: ArticleIngestDeps['engine'];
+    dnsLookup?: ArticleIngestDeps['dnsLookup'];
 } = {}) {
     const { store, state } = createMemoryArticleIngestStore({
         programs: [{ id: PROG_1, tenantId: T_A }],
@@ -132,6 +138,7 @@ function makeDeps(opts: {
         scrapeArticle,
         engine,
         transitionRun,
+        dnsLookup: opts.dnsLookup ?? PUBLIC_DNS,
         now: () => NOW,
     };
     return { deps, state, engineState, segmentsState, analyze, alerts, scrapeArticle };
@@ -236,6 +243,33 @@ describe('ingestArticle — validación de la URL (article no captura otros buck
         expect((err as AppError).statusCode).toBe(404);
         expect(scrapeArticle).not.toHaveBeenCalled();
     });
+
+    it('anti-SSRF: host que resuelve a IP privada → 400 sin scrape ni corrida', async () => {
+        const { deps, state, scrapeArticle } = makeDeps({
+            dnsLookup: async () => [{ address: '10.0.0.9', family: 4 }],
+        });
+        const err = await ingestArticle(
+            { tenantId: T_A, url: 'https://portal.intranet.example/nota' },
+            deps,
+        ).catch((e) => e);
+        expect(err).toBeInstanceOf(AppError);
+        expect((err as AppError).statusCode).toBe(400);
+        expect((err as AppError).code).toBe('unsafe_url');
+        expect(scrapeArticle).not.toHaveBeenCalled();
+        expect(state.transmissions).toHaveLength(0);
+    });
+
+    it('anti-SSRF: IP literal interna → 400 sin scrape (no llega al DNS)', async () => {
+        const { deps, state, scrapeArticle } = makeDeps();
+        const err = await ingestArticle(
+            { tenantId: T_A, url: 'https://169.254.169.254/latest/meta-data' },
+            deps,
+        ).catch((e) => e);
+        expect(err).toBeInstanceOf(AppError);
+        expect((err as AppError).statusCode).toBe(400);
+        expect(scrapeArticle).not.toHaveBeenCalled();
+        expect(state.transmissions).toHaveLength(0);
+    });
 });
 
 describe('artículo → nota: el camino único de F2.2 end-to-end', () => {
@@ -334,6 +368,24 @@ describe('ingestArticle — degradación honesta', () => {
         expect(err).toBeInstanceOf(AppError);
         expect((err as AppError).statusCode).toBe(400);
         expect((err as AppError).message).toMatch(/No se pudo obtener el artículo/);
+        expect(state.transmissions).toHaveLength(0);
+    });
+
+    it('scrape vacío (sin título ni cuerpo) → 422 no_content SIN crear la corrida', async () => {
+        const { deps, state } = makeDeps({
+            scrapeArticle: async () => ({
+                title: '',
+                content: '',
+                imageUrl: undefined,
+                datePublished: undefined,
+            }),
+        });
+        const err = await ingestArticle({ tenantId: T_A, url: ARTICLE_URL }, deps).catch((e) => e);
+        expect(err).toBeInstanceOf(AppError);
+        expect((err as AppError).statusCode).toBe(422);
+        expect((err as AppError).code).toBe('no_content');
+        // No se creó la entidad ni se tocó el motor — 422 honesto, no
+        // una tx 'done' sin análisis.
         expect(state.transmissions).toHaveLength(0);
     });
 

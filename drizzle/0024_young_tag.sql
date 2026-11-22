@@ -1,1 +1,1 @@
-ALTER TYPE "public"."TransmissionSource" ADD VALUE 'article';
+ALTER TYPE "public"."TransmissionSource" ADD VALUE IF NOT EXISTS 'article';

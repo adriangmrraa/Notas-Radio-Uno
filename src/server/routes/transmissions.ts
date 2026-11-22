@@ -662,6 +662,7 @@ transmissionsRouter.post(
                 const downloaded = await downloadVodToTemp(body.vodUrl.trim(), {
                     maxBytes: VOD_UPLOAD_MAX_BYTES,
                     fetchImpl: transmissionsRouteDeps.vodUpload.fetchImpl,
+                    dnsLookup: transmissionsRouteDeps.vodUpload.dnsLookup,
                 });
                 tempPath = downloaded.filePath;
                 originalName = downloaded.fileName;

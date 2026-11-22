@@ -22,6 +22,11 @@
  *     de live o de stream directo sale con 400 + el endpoint correcto —
  *     `article` nunca captura fuentes que pertenecen a otro bucket.
  *   - Sin archivo de crudo no hay `crudo_ref` ni retención que purgar.
+ *   - Anti-SSRF: `assertPublicHttpUrl` rechaza hosts internos/reservados
+ *     antes del fetch (la forma de la URL no basta — 127.0.0.1 o un DNS
+ *     que resuelve a RFC1918 también son http(s) "válidas").
+ *   - Scrape vacío ⇒ `no_content` 422 SIN crear la transmisión: una tx
+ *     'done' sin análisis mentiría ("procesada" sin outputs).
  *
  * Patrón Store como el resto del repo: `ArticleIngestStore` + impl drizzle
  * + deps inyectables (scrape, engine, transitionRun) — los tests corren
@@ -36,6 +41,10 @@ import { programs } from '../db/schema/programs.js';
 import { transmissions } from '../db/schema/transmissions.js';
 import { AppError } from '../lib/errors.js';
 import { isArticleUrl, isHttpUrl, isExplicitStreamUrl } from '../lib/streamSources.js';
+import {
+  assertPublicHttpUrl,
+  type DnsLookupFn,
+} from '../lib/publicUrl.js';
 import { scrapeElComercialArticle, type ScrapedArticle } from './scraperService.js';
 import {
   analysisEngineService,
@@ -101,6 +110,8 @@ export interface ArticleIngestDeps {
   scrapeArticle?: ScrapeArticleFn;
   engine?: TextSegmentProcessor;
   transitionRun?: TransitionRunner;
+  /** Anti-SSRF: resolución DNS inyectable — tests sin red. */
+  dnsLookup?: DnsLookupFn;
   now?: () => Date;
 }
 
@@ -175,6 +186,11 @@ export async function ingestArticle(
     );
   }
 
+  // Anti-SSRF: la URL es pública y TODAS las IPs del host son globales —
+  // sin esto la ingesta podría fetchear la red interna y el texto de
+  // vuelta quedaría legible en transcript_segments (exfiltración).
+  await assertPublicHttpUrl(url, { lookup: deps.dnsLookup });
+
   const programId = input.programId ?? null;
   if (programId && !(await store.programBelongsToTenant(input.tenantId, programId))) {
     throw new AppError('Programa no encontrado', 404);
@@ -196,6 +212,22 @@ export async function ingestArticle(
     );
   }
 
+  // El documento del segmento virtual: título + cuerpo (metadata de fecha e
+  // imagen ya quedó en pipeline_config). Se valida ANTES de crear la
+  // transmisión: un scrape vacío dejaría una tx 'done' sin análisis —
+  // mejor un 422 honesto sin entidad huérfana.
+  const text = [article.title, article.content]
+    .map((s) => s?.trim() ?? '')
+    .filter(Boolean)
+    .join('\n\n');
+  if (!text) {
+    throw new AppError(
+      'El artículo no tiene contenido extraíble: no hay texto para analizar',
+      422,
+      'no_content',
+    );
+  }
+
   const transmission = await store.createArticleTransmission({
     tenantId: input.tenantId,
     programId,
@@ -212,14 +244,9 @@ export async function ingestArticle(
     },
   });
 
-  // El documento del segmento virtual: título + cuerpo (metadata de fecha e
-  // imagen ya quedó en pipeline_config). El speaker de las utterances es el
-  // host de la fuente — más informativo que un 'Artículo' genérico para el
-  // analyzer (las citas las atribuye el modelo dentro del texto).
-  const text = [article.title, article.content]
-    .map((s) => s?.trim() ?? '')
-    .filter(Boolean)
-    .join('\n\n');
+  // El speaker de las utterances es el host de la fuente — más
+  // informativo que un 'Artículo' genérico para el analyzer (las citas
+  // las atribuye el modelo dentro del texto).
   const speakerLabel = (() => {
     try {
       return new URL(url).hostname.replace(/^www\./, '') || 'Artículo';

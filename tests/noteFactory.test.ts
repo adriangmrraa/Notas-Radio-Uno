@@ -523,6 +523,42 @@ describe('generateNote', () => {
         expect(state.publications).toHaveLength(0);
     });
 
+    it('valores heredados del prototipo NO pasan la validación (constructor, toString)', async () => {
+        const { store, state } = createMemoryNoteFactoryStore();
+        seedTransmission(state);
+        seedSegments(state);
+        const { deps, prompts } = makeDeps(store);
+
+        // Con `in` estas claves serían "válidas" (Object.prototype las
+        // hereda) → 500 en el lookup o basura en el prompt. Con hasOwn
+        // son 422 honestos.
+        await expect(
+            generateNote(
+                { tenantId: T_A, transmissionId: TX_1, format: 'corta', tone: 'toString' },
+                deps,
+            ),
+        ).rejects.toMatchObject({ statusCode: 422, code: 'invalid_tone' });
+        await expect(
+            generateNote(
+                {
+                    tenantId: T_A,
+                    transmissionId: TX_1,
+                    format: 'corta',
+                    structure: 'constructor',
+                },
+                deps,
+            ),
+        ).rejects.toMatchObject({ statusCode: 422, code: 'invalid_structure' });
+        await expect(
+            generateNote(
+                { tenantId: T_A, transmissionId: TX_1, format: 'hasOwnProperty' },
+                deps,
+            ),
+        ).rejects.toMatchObject({ statusCode: 422, code: 'invalid_format' });
+        expect(prompts).toHaveLength(0);
+        expect(state.publications).toHaveLength(0);
+    });
+
     it('transmisión article (F2.1) genera nota → pending_review con citas + slot contentVariants', async () => {
         const { store, state } = createMemoryNoteFactoryStore();
         // Misma fila que crea articleIngestService: source='article', status='done'.
@@ -698,6 +734,20 @@ describe('POST /api/transmissions/:id/notes', () => {
         );
         expect(badStructure.status).toBe(422);
         expect((await badStructure.json()).code).toBe('invalid_structure');
+    });
+
+    it('422: claves heredadas del prototipo no pasan (constructor, toString)', async () => {
+        // `rubro in RUBRO_TEMPLATES` hubiera aceptado estas strings —
+        // `in` mira la cadena del prototipo. Object.hasOwn las corta acá.
+        for (const body of [
+            { format: 'constructor' },
+            { format: 'toString' },
+            { format: 'corta', tone: 'hasOwnProperty' },
+        ]) {
+            const res = await postJson(noteUrl(TX_1), body, T_A);
+            expect(res.status).toBe(422);
+        }
+        expect(state.publications).toHaveLength(0);
     });
 
     it('400: tone/structure que no son string', async () => {

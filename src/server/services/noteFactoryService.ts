@@ -520,7 +520,12 @@ export async function generateNote(
     input: GenerateNoteInput,
     deps: GenerateNoteDeps = {},
 ): Promise<GenerateNoteResult> {
-    const template = RUBRO_TEMPLATES[input.format as NoteRubro];
+    // Object.hasOwn (no `in`): 'constructor'/'toString' heredan de
+    // Object.prototype — con `in` pasarían la validación y romperían el
+    // template lookup o inyectarían basura al prompt.
+    const template = Object.hasOwn(RUBRO_TEMPLATES, input.format)
+        ? RUBRO_TEMPLATES[input.format as NoteRubro]
+        : undefined;
     if (!template) {
         throw new AppError(
             `Rubro inválido: '${input.format}'. Válidos: ${NOTE_RUBROS.join(', ')}`,
@@ -528,14 +533,14 @@ export async function generateNote(
             'invalid_format',
         );
     }
-    if (input.tone != null && !(input.tone in TONE_PROMPTS)) {
+    if (input.tone != null && !Object.hasOwn(TONE_PROMPTS, input.tone)) {
         throw new AppError(
             `Tono inválido: '${input.tone}'. Válidos: ${NOTE_TONE_KEYS.join(', ')}`,
             422,
             'invalid_tone',
         );
     }
-    if (input.structure != null && !(input.structure in STRUCTURE_PROMPTS)) {
+    if (input.structure != null && !Object.hasOwn(STRUCTURE_PROMPTS, input.structure)) {
         throw new AppError(
             `Estructura inválida: '${input.structure}'. Válidas: ${NOTE_STRUCTURE_KEYS.join(', ')}`,
             422,

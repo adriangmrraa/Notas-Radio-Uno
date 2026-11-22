@@ -68,7 +68,10 @@ notesRouter.post(
                 return;
             }
             const rubro = format.trim();
-            if (!(rubro in RUBRO_TEMPLATES)) {
+            // Object.hasOwn, no `in`: 'constructor'/'toString' heredan del
+            // prototipo — con `in` pasarían la validación y romperían el
+            // lookup de RUBRO_TEMPLATES más abajo.
+            if (!Object.hasOwn(RUBRO_TEMPLATES, rubro)) {
                 res.status(422).json({
                     error: `Rubro inválido: '${rubro}'`,
                     code: 'invalid_format',
