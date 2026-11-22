@@ -96,6 +96,14 @@ export function createMemoryNoteFactoryStore(): {
             state.publications.push(row);
             return row;
         },
+
+        async updateContentVariants(publicationId, tenantId, variants) {
+            // WHERE id AND tenant_id — una publicación ajena NO se toca.
+            const row = state.publications.find(
+                (p) => p.id === publicationId && p.tenantId === tenantId,
+            );
+            if (row) row.contentVariants = variants;
+        },
     };
 
     return { store, state };

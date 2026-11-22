@@ -6,9 +6,13 @@
  *   segmentos + citas atribuidas de la transmisión y la persiste en
  *   `publications` (source='pipeline', status='pending_review').
  *   Body: { format: 'flash'|'corta'|'completa'|'cronica', programId?,
- *           tone?, structure? } — F2.2: presets legacy opcionales del
- *   canal (TONE_PROMPTS/STRUCTURE_PROMPTS), guías adicionales del rubro.
- *   201 { publication, segmentsUsed, quotesUsed, generatedAt }.
+ *           tone?, structure?, variants? } — F2.2: presets
+ *   legacy opcionales del canal (TONE_PROMPTS/STRUCTURE_PROMPTS), guías
+ *   adicionales del rubro. F2.4: el multiplicador de variantes
+ *   multiplataforma corre por defecto sobre la nota persistida
+ *   (variants:false lo omite; editorial.activeFormats filtra las redes).
+ *   201 { publication, segmentsUsed, quotesUsed, variants,
+ *         variantsError, generatedAt }.
  *
  *   Es el endpoint ÚNICO de generación de nota: vale igual para una
  *   transmisión live, un VOD subido, una manual o un artículo (source
@@ -106,6 +110,18 @@ notesRouter.post(
                 }
             }
 
+            // F2.4: `variants` (default true) apaga/prende el multiplicador
+            // post-insert — la nota se genera igual; el flag sólo decide
+            // si se corren las variantes multiplataforma.
+            if (
+                body.variants !== undefined &&
+                body.variants !== null &&
+                typeof body.variants !== 'boolean'
+            ) {
+                res.status(400).json({ error: 'variants debe ser boolean' });
+                return;
+            }
+
             const result = await generateNote(
                 {
                     tenantId,
@@ -115,6 +131,8 @@ notesRouter.post(
                     tone: (body.tone as string | undefined) ?? undefined,
                     structure:
                         (body.structure as string | undefined) ?? undefined,
+                    withVariants:
+                        body.variants === false ? false : undefined,
                 },
                 notesRouteDeps,
             );

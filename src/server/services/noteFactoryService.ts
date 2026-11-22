@@ -47,6 +47,18 @@
  * el contrato. Valores desconocidos se rechazan (no hay fallback
  * silencioso como hacía el legacy).
  *
+ * F2.4 — multiplicador de contenido integrado: cuando la nota quedó
+ * persistida corre `generateContentVariants` (contentMultiplierService —
+ * el service que el pipeline legacy invocaba; PF-09/networkVariantService
+ * es una línea distinta para /api/publications/:id/variants y no se toca)
+ * sobre la publication recién insertada — la misma etapa que el legacy
+ * hacía inline y que hoy también dispara POST /api/review/:id/generate-variants.
+ * `withVariants:false` la omite. El filtrado por `editorial.activeFormats`
+ * lo hace el propio multiplier (variantes no activas ⇒ vacías).
+ * Degradación honesta: si la IA falla la nota NO se rompe — queda íntegra
+ * con `contentVariants` null (regenerable por el endpoint de review) y
+ * `variantsError` expone el motivo.
+ *
  * La `publications` insertada trae lo que el asset-ledger (PF-10) y los
  * publish_jobs (PG-06) leen: `source='pipeline'`, `quotes` jsonb con las
  * citas atribuidas usadas y el slot `contentVariants` (PF-09 lo llena
@@ -82,9 +94,11 @@ import {
 import {
     programBelongsToTenant,
     resolveEditorialPromptBlock,
+    type EditorialGenerationContext,
 } from './editorialPromptService.js';
 import type {
     AiUsageContext,
+    ContentVariants,
     ContentVariantsWithExtras,
 } from '../../shared/types.js';
 
@@ -213,6 +227,15 @@ export interface NoteFactoryStore {
     ): Promise<NoteSegment[]>;
     /** Inserta la nota generada; devuelve la fila completa. */
     insertPublication(v: InsertNotePublicationInput): Promise<NotePublication>;
+    /**
+     * F2.4 — UPDATE de `contentVariants` sobre la nota insertada (el
+     * multiplicador escribe acá; mismo slot que PF-09/PG-06 leen).
+     */
+    updateContentVariants(
+        publicationId: string,
+        tenantId: string,
+        variants: ContentVariants,
+    ): Promise<void>;
 }
 
 /** Implementación drizzle — todas las queries filtran por tenant_id. */
@@ -272,6 +295,18 @@ export function createDrizzleNoteFactoryStore(
                 })
                 .returning();
             return row;
+        },
+
+        async updateContentVariants(publicationId, tenantId, variants) {
+            await executor
+                .update(publications)
+                .set({ contentVariants: variants })
+                .where(
+                    and(
+                        eq(publications.id, publicationId),
+                        eq(publications.tenantId, tenantId),
+                    ),
+                );
         },
     };
 }
@@ -460,6 +495,13 @@ export interface GenerateNoteInput {
      */
     tone?: string;
     structure?: string;
+    /**
+     * F2.4 — correr el multiplicador de variantes multiplataforma sobre la
+     * publication recién insertada (default true, como el pipeline legacy
+     * que siempre multiplicaba antes de `pending_review`). `false` ⇒ la
+     * nota nace con `contentVariants` null y nada más corre.
+     */
+    withVariants?: boolean;
 }
 
 /**
@@ -471,6 +513,21 @@ export type NoteGenerateFn = (
     prompt: string,
     usageCtx?: AiUsageContext,
 ) => Promise<string>;
+
+/**
+ * F2.4 — la etapa multiplicadora: misma firma que `generateContentVariants`
+ * de contentMultiplierService. Recibe título+cuerpo de la nota ya
+ * persistida, el tono efectivo y el contexto editorial (`activeFormats`
+ * filtra qué variantes salen); devuelve el shape canonical
+ * `ContentVariants` que el service persiste en `publications.contentVariants`.
+ */
+export type NoteVariantsFn = (
+    title: string,
+    content: string,
+    tone: string,
+    editorial?: EditorialGenerationContext,
+    usageCtx?: AiUsageContext,
+) => Promise<ContentVariants>;
 
 export interface GenerateNoteDeps {
     store?: NoteFactoryStore;
@@ -487,6 +544,21 @@ export interface GenerateNoteDeps {
         tenantId: string,
         programId: string,
     ) => Promise<boolean>;
+    /**
+     * F2.4 — el multiplicador (default: `generateContentVariants` de
+     * contentMultiplierService, lazy como `defaultGenerate`). Los tests
+     * SIEMPRE inyectan un fake: nunca el provider real.
+     */
+    generateVariants?: NoteVariantsFn;
+    /**
+     * F2.4 — contexto editorial efectivo para el multiplicador
+     * (block + activeFormats + tone del perfil). Default:
+     * `resolveEditorialPromptContext` de editorialPromptService (lazy).
+     */
+    editorialContext?: (
+        tenantId: string,
+        programId: string | null,
+    ) => Promise<EditorialGenerationContext>;
     now?: () => Date;
 }
 
@@ -494,6 +566,15 @@ export interface GenerateNoteResult {
     publication: NotePublication;
     segmentsUsed: number;
     quotesUsed: number;
+    /**
+     * F2.4 — las variantes persistidas en `publications.contentVariants`
+     * por el multiplicador (shape canonical). null ⇒ no corrió
+     * (`withVariants:false`) o falló — en ese caso `variantsError` trae
+     * el motivo.
+     */
+    variants: ContentVariants | null;
+    /** F2.4 — mensaje del fallo del multiplicador; null si corrió bien. */
+    variantsError: string | null;
     generatedAt: Date;
 }
 
@@ -507,6 +588,40 @@ const defaultGenerate: NoteGenerateFn = async (prompt, usageCtx) => {
     const { callAnalysisProvider } = await import('./analysisEngineService.js');
     const provider = resolveAnalysisProvider('analysis');
     return callAnalysisProvider(provider, prompt, usageCtx);
+};
+
+/**
+ * `generateVariants` default (F2.4): `generateContentVariants` de
+ * contentMultiplierService — el multiplicador que el pipeline legacy
+ * invocaba (y que hoy también usa POST /api/review/:id/generate-variants).
+ * Import lazy — mismo criterio que `defaultGenerate`: los tests nunca
+ * llegan acá (siempre inyectan el fake).
+ */
+const defaultGenerateVariants: NoteVariantsFn = async (
+    title,
+    content,
+    tone,
+    editorial,
+    usageCtx,
+) => {
+    const { generateContentVariants } = await import(
+        './contentMultiplierService.js'
+    );
+    return generateContentVariants(title, content, tone, editorial, usageCtx);
+};
+
+/**
+ * `editorialContext` default (F2.4): `resolveEditorialPromptContext` — el
+ * resolvedor efectivo (tenant + override del programa) con degradación a
+ * contexto vacío. Lazy como `defaultGenerateVariants`.
+ */
+const defaultEditorialContext: NonNullable<
+    GenerateNoteDeps['editorialContext']
+> = async (tenantId, programId) => {
+    const { resolveEditorialPromptContext } = await import(
+        './editorialPromptService.js'
+    );
+    return resolveEditorialPromptContext(tenantId, programId);
 };
 
 /**
@@ -556,6 +671,8 @@ export async function generateNote(
             attributedQuotesService.listAttributedQuotes(tenantId, transmissionId));
     const editorialBlock = deps.editorialBlock ?? resolveEditorialPromptBlock;
     const generate = deps.generate ?? defaultGenerate;
+    const generateVariants = deps.generateVariants ?? defaultGenerateVariants;
+    const editorialContext = deps.editorialContext ?? defaultEditorialContext;
     const now = deps.now ?? (() => new Date());
 
     const transmission = await store.getTransmission(
@@ -620,10 +737,54 @@ export async function generateNote(
         contentVariants: null,
     });
 
+    // F2.4 — multiplicador de contenido (contentMultiplierService): corre
+    // sobre la publication recién insertada — la misma etapa que el
+    // pipeline legacy hacía inline. El contexto editorial efectivo
+    // (programId de la nota o de la transmisión) decide block + tono +
+    // activeFormats; el service filtra las variantes no activas.
+    // Degradación honesta del repo: si la IA falla la nota NO se rompe —
+    // queda con contentVariants=null, `variantsError` expone el motivo y
+    // la regeneración queda por POST /api/review/:id/generate-variants.
+    let variants: ContentVariants | null = null;
+    let variantsError: string | null = null;
+    if (input.withVariants !== false) {
+        try {
+            const editorial = await editorialContext(
+                input.tenantId,
+                programId ?? transmission.programId ?? null,
+            );
+            const generated = await generateVariants(
+                publication.title ?? '',
+                publication.content ?? '',
+                input.tone ?? editorial.tone ?? 'formal',
+                editorial,
+                {
+                    tenantId: input.tenantId,
+                    transmissionId: input.transmissionId,
+                    feature: 'variant-generate',
+                },
+            );
+            await store.updateContentVariants(
+                publication.id,
+                input.tenantId,
+                generated,
+            );
+            variants = generated;
+        } catch (err) {
+            variantsError = err instanceof Error ? err.message : String(err);
+            console.warn(
+                `[NoteFactory] Multiplicador de variantes falló para ${publication.id} (la nota quedó íntegra):`,
+                variantsError,
+            );
+        }
+    }
+
     return {
         publication,
         segmentsUsed: segments.length,
         quotesUsed: usedQuotes.length,
+        variants,
+        variantsError,
         generatedAt: now(),
     };
 }
