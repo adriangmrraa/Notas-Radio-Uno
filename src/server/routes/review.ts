@@ -41,7 +41,7 @@ import {
 } from "../services/editorialPromptService.js";
 import { runPublicationAgents } from "../services/agentHookService.js";
 import type { PublicationAgentPatch } from "../services/agentHookService.js";
-import type { EditHistoryEntry, TemplateId, FontFamilyId, ContentVariants } from "../../shared/types.js";
+import type { AiUsageContext, EditHistoryEntry, TemplateId, FontFamilyId, ContentVariants, ReviewPublication } from "../../shared/types.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
@@ -112,8 +112,70 @@ export const reviewAgentDeps: {
     title: string;
     content: string;
     fields?: Record<string, unknown>;
+    usageCtx?: AiUsageContext;
   }) => Promise<PublicationAgentPatch>;
 } = {};
+
+/**
+ * F4.3 — hook `pre_publish` compartido entre POST /:id/approve y
+ * POST /api/review/batch. Corre los agentes custom del tenant sobre la
+ * publicación ANTES de encolar publish jobs / publishToChannels: si el
+ * patch cambia título o contenido se persiste (`updatePublicationContent`)
+ * y queda asiento en `edit_history` — lo que sale a redes es el texto
+ * final. `pub` se muta in-place para que el flujo de publicación vea el
+ * texto corregido. Un fallo del hook nunca corta la aprobación
+ * (degradación honesta — se loguea y se sigue con el texto original).
+ */
+async function applyPrePublishAgents(
+  tenantId: string,
+  pub: ReviewPublication,
+  publicationId: string,
+  userId: string,
+): Promise<void> {
+  try {
+    const runPrePublish =
+      reviewAgentDeps.runPrePublishAgents ??
+      ((args: {
+        tenantId: string;
+        title: string;
+        content: string;
+        fields?: Record<string, unknown>;
+        usageCtx?: AiUsageContext;
+      }) => runPublicationAgents('pre_publish', args));
+    const patch = await runPrePublish({
+      tenantId,
+      title: pub.title ?? '',
+      content: pub.content ?? '',
+      fields: {
+        publicationId,
+        imageUrl: pub.imageUrl,
+        contentVariants: pub.contentVariants,
+        quotes: pub.quotes,
+        status: pub.status,
+      },
+      usageCtx: { tenantId, feature: 'review-agent' },
+    });
+    if (patch.changed) {
+      pub.title = patch.title;
+      pub.content = patch.content;
+      await updatePublicationContent(publicationId, tenantId, {
+        title: patch.title,
+        content: patch.content,
+      });
+      await addEditHistoryEntry(publicationId, tenantId, {
+        action: 'text_edit',
+        prompt: `agent_hook:pre_publish (${patch.agentsApplied.join(', ')})`,
+        timestamp: now(),
+        by: userId,
+      });
+    }
+  } catch (err) {
+    console.warn(
+      `[Review] hook pre_publish falló para ${publicationId} (la aprobación sigue):`,
+      err instanceof Error ? err.message : err,
+    );
+  }
+}
 
 /** AppError → su status; cualquier otra cosa → 500. */
 function routePublishError(res: Response, err: unknown, fallback: string): void {
@@ -212,52 +274,10 @@ export function registerReviewRoutes(app: Express): void {
       return;
     }
 
-    // F4.3 — hook `pre_publish`: los agentes custom del tenant corrigen la
-    // nota ANTES de encolar jobs / publishToChannels. Si el patch cambia
-    // título o contenido se persiste (`updatePublicationContent`) y queda
-    // asiento en `edit_history` — lo que sale a redes es el texto final.
-    // Un fallo del hook nunca corta la aprobación (degradación honesta).
-    try {
-      const runPrePublish =
-        reviewAgentDeps.runPrePublishAgents ??
-        ((args: {
-          tenantId: string;
-          title: string;
-          content: string;
-          fields?: Record<string, unknown>;
-        }) => runPublicationAgents('pre_publish', args));
-      const patch = await runPrePublish({
-        tenantId,
-        title: pub.title ?? '',
-        content: pub.content ?? '',
-        fields: {
-          publicationId: id,
-          imageUrl: pub.imageUrl,
-          contentVariants: pub.contentVariants,
-          quotes: pub.quotes,
-          status: pub.status,
-        },
-      });
-      if (patch.changed) {
-        pub.title = patch.title;
-        pub.content = patch.content;
-        await updatePublicationContent(id, tenantId, {
-          title: patch.title,
-          content: patch.content,
-        });
-        await addEditHistoryEntry(id, tenantId, {
-          action: 'text_edit',
-          prompt: `agent_hook:pre_publish (${patch.agentsApplied.join(', ')})`,
-          timestamp: now(),
-          by: req.auth!.userId,
-        });
-      }
-    } catch (err) {
-      console.warn(
-        `[Review] hook pre_publish falló para ${id} (la aprobación sigue):`,
-        err instanceof Error ? err.message : err,
-      );
-    }
+    // F4.3 — hook `pre_publish` (helper compartido con batch): los
+    // agentes custom del tenant corrigen la nota ANTES de encolar jobs /
+    // publishToChannels.
+    await applyPrePublishAgents(tenantId, pub, id, req.auth!.userId);
 
     // PG-07: el plan de canales del tenant decide — Zernio para lo
     // conectado/migrado (encola jobs y queda 'approved'), canal directo
@@ -739,6 +759,11 @@ Devolvé el título y contenido modificados en formato JSON: { "title": "...", "
         if (!pub) { errors++; continue; }
 
         if (action === 'approve') {
+          // F4.3 — hook `pre_publish` por publicación, igual que el
+          // approve individual: el patch corregido por el agente es lo que
+          // se encola/publica.
+          await applyPrePublishAgents(tenantId, pub, id, req.auth!.userId);
+
           // PG-07: mismo branch que /:id/approve — el plan de canales
           // decide Zernio (jobs, 'approved') y/o el tramo legacy
           // (publishToChannels filtrado a legacyPlatforms; completo cuando

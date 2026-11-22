@@ -515,4 +515,72 @@ describe('approve — hook pre_publish (F4.3)', () => {
         expect(mocks.publishToChannels).toHaveBeenCalledTimes(1);
         expect(mocks.pubs.get(PUB_1)!.title).toBe('Nota de prueba');
     });
+
+    it('batch approve corre pre_publish por publicación (paridad con single)', async () => {
+        seedPub(PUB_1);
+        seedPub(PUB_2);
+        reviewPublishDeps.publishJobDeps = legacyPublishDeps();
+        const seen: string[] = [];
+        reviewAgentDeps.runPrePublishAgents = async (args) => {
+            seen.push(args.title);
+            return {
+                title: `${args.title} [AGENTE]`,
+                content: args.content,
+                changed: true,
+                agentsApplied: ['Bot'],
+                runs: [],
+            };
+        };
+
+        const res = await api('/api/review/batch', {
+            method: 'POST',
+            body: JSON.stringify({ ids: [PUB_1, PUB_2], action: 'approve' }),
+        });
+        expect(res.status).toBe(200);
+        const body = (await res.json()) as { processed: number; errors: number };
+        expect(body).toMatchObject({ processed: 2, errors: 0 });
+
+        // El hook corrió una vez por publicación sobre el título original.
+        expect(seen).toEqual(['Nota de prueba', 'Nota de prueba']);
+        expect(mocks.updatePublicationContent).toHaveBeenCalledTimes(2);
+        expect(mocks.pubs.get(PUB_1)!.title).toBe('Nota de prueba [AGENTE]');
+        expect(mocks.pubs.get(PUB_2)!.title).toBe('Nota de prueba [AGENTE]');
+        // Las dos aprobaciones publicaron con el texto corregido.
+        expect(mocks.publishToChannels).toHaveBeenCalledTimes(2);
+    });
+
+    it('batch: hook que lanza no impide aprobar el resto del lote', async () => {
+        seedPub(PUB_1);
+        seedPub(PUB_2);
+        reviewPublishDeps.publishJobDeps = legacyPublishDeps();
+        reviewAgentDeps.runPrePublishAgents = async () => {
+            throw new Error('agente caído');
+        };
+
+        const res = await api('/api/review/batch', {
+            method: 'POST',
+            body: JSON.stringify({ ids: [PUB_1, PUB_2], action: 'approve' }),
+        });
+        const body = (await res.json()) as { processed: number; errors: number };
+        expect(res.status).toBe(200);
+        expect(body).toMatchObject({ processed: 2, errors: 0 });
+        expect(mocks.publishToChannels).toHaveBeenCalledTimes(2);
+        expect(mocks.pubs.get(PUB_1)!.title).toBe('Nota de prueba');
+    });
+
+    it("batch reject NO corre el hook (sólo aplica a approve)", async () => {
+        seedPub(PUB_1);
+        let called = 0;
+        reviewAgentDeps.runPrePublishAgents = async (args) => {
+            called++;
+            return { title: args.title, content: args.content, changed: false, agentsApplied: [], runs: [] };
+        };
+
+        const res = await api('/api/review/batch', {
+            method: 'POST',
+            body: JSON.stringify({ ids: [PUB_1], action: 'reject' }),
+        });
+        expect(res.status).toBe(200);
+        expect(called).toBe(0);
+    });
 });

@@ -414,7 +414,11 @@ class AutoPipeline {
     const isDiarized = (result.speakerCount ?? 0) > 0;
 
     // Persist in DB
-    const dbTranscription = await createTranscription({
+    // F4.2/F4.3 — el emit global "history-new-transcription" fue retirado:
+    // su único consumidor (pestaña History) murió con la UI legacy y un
+    // broadcast sin room filtrado era un leak cross-tenant del texto
+    // transcrito.
+    await createTranscription({
       text: result.text,
       source: "pipeline",
       durationSeconds: this.config.segmentDuration,
@@ -422,7 +426,6 @@ class AutoPipeline {
       speakerCount: result.speakerCount,
       provider: result.provider,
     });
-    this.io.emit("history-new-transcription", dbTranscription);
 
     this.emit("detail", {
       step: "capturing", sub: "transcription_done",
