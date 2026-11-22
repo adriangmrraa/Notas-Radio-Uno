@@ -40,8 +40,10 @@
  *
  * HOOK F3.1 IMPLEMENTADO: el ledger `assets` ya soporta `kind='image'` y
  * `imageSourceResolver` registra allí las imágenes producidas —
- * `upsert({sourceTable:'publications', refId:<publicationId>,
- * payload:{imagePath, imageSource: source}})` cuando la nota ya existe, o
+ * `upsert({sourceTable:'publications', refId:v5(<publicationId>:image),
+ * payload:{imagePath, imageSource, publicationId}})` cuando la nota ya
+ * existe (el ref se DERIVA: la UNIQUE no incluye kind y el crudo
+ * colisionaría con el asset kind='note' de la misma publicación), o
  * `{sourceTable:'assets', refId:v5(sha256(bytes))}` cuando todavía no hay
  * publicación. Este servicio sigue siendo la etapa web/IA/placeholder que
  * el resolver compone detrás de las fuentes reales (personas/assets).

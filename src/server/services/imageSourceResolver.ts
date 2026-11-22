@@ -42,8 +42,9 @@
  * `status='draft'` — las imágenes autogeneradas NO se reusan hasta que
  * un humano las apruebe (la etapa 2 sólo consume 'approved').
  *   - `publicationId` presente → `source_table='publications'`,
- *     `ref_id=<publicationId>` (contrato documentado en
- *     articleImageService; el upsert refresca la fila si se re-resuelve).
+ *     `ref_id=uuidv5(<publicationId>:image)` — el crudo colisionaría con
+ *     el asset kind='note' de la misma publicación (la UNIQUE no incluye
+ *     kind); el id real queda en `payload.publicationId`.
  *   - sin `publicationId` → `source_table='assets'` (auto-producido, sin
  *     fila legacy) y `ref_id = uuidv5(namespace, sha256(bytes))`: mismo
  *     contenido → misma fila (idempotente). El registro es best-effort:
@@ -574,7 +575,11 @@ export function createDrizzleImageSourceStore(
                     set: {
                         title: row.title ?? null,
                         payload: row.payload ?? {},
-                        transmissionId: row.transmissionId ?? null,
+                        // transmissionId sólo se pisa cuando el caller lo
+                        // provee — un re-registro sin contexto no debe
+                        // desvincular la imagen de su transmisión.
+                        transmissionId:
+                            row.transmissionId ?? sql`${assets.transmissionId}`,
                         updatedAt: new Date(),
                         // status preservado — una imagen ya aprobada no
                         // retrocede a draft por un re-registro.
@@ -593,12 +598,27 @@ export function createDrizzleImageSourceStore(
 /** Namespace uuid propio — ref_id determinista por contenido (patrón flyerRefId). */
 export const IMAGE_ASSET_REF_NAMESPACE = 'b6f21a20-c28f-4f21-a662-1b66f86f21f1';
 
+/**
+ * Namespace uuid DISTINTO para refs derivadas de `publicationId`: la
+ * UNIQUE (tenant_id, source_table, ref_id) NO incluye `kind` — el asset
+ * kind='note' de la misma publicación ya ocupa `ref_id=publicationId`.
+ * Sin la derivación, el upsert de la imagen pisaría la nota (o la nota
+ * la imagen). La derivación deja convivir ambas filas; `publicationId`
+ * queda dentro de `payload` para la trazabilidad.
+ */
+export const IMAGE_PUB_REF_NAMESPACE = '9c4a1b2e-7f3d-4a5c-b8e9-1d2f3a4b5c6d';
+
 /** `ref_id` del asset auto-producido: mismo contenido → misma fila del ledger. */
 export function imageAssetRefId(imageBytes: Buffer): string {
     return uuidv5(
         createHash('sha256').update(imageBytes).digest('hex'),
         IMAGE_ASSET_REF_NAMESPACE,
     );
+}
+
+/** `ref_id` derivado de una publicación — nunca colisiona con la nota. */
+export function imageRefForPublication(publicationId: string): string {
+    return uuidv5(`${publicationId}:image`, IMAGE_PUB_REF_NAMESPACE);
 }
 
 export interface ResolveImageSourceDeps {
@@ -625,6 +645,10 @@ const DEFAULT_OUTPUT_DIR = path.resolve(
 
 const errorMessage = (err: unknown): string =>
     err instanceof Error ? err.message : String(err);
+
+/** uuid v1-5 cualquiera — forma, no versión (los ids del repo son v4). */
+const UUID_RE =
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 // ---------------------------------------------------------------------------
 // Ranking de fotos (puro)
@@ -853,6 +877,17 @@ async function tryPersonStage(
         ];
     }
 
+    // Ids malformados (speakers jsonb corrupto o un caller que mande
+    // basura) envenenarían `inArray(uuid)` y tirarían la etapa entera —
+    // se descartan ANTES de tocar la DB.
+    const validIds = personIds.filter((id) => UUID_RE.test(id));
+    if (validIds.length < personIds.length) {
+        console.warn(
+            `[ImageSource] ${personIds.length - validIds.length} personId(s) malformados descartados`,
+        );
+    }
+    personIds = validIds;
+
     const photoRows = personIds.length
         ? await store.listPersonPhotoCandidates(input.tenantId, personIds)
         : [];
@@ -1047,15 +1082,26 @@ async function registerProducedImage(
     try {
         // source='asset' no se registra: el archivo elegido YA es un asset.
         if (result.source === 'asset') return undefined;
-        const bytes = await fs.promises.readFile(result.path);
+        // refId derivado del publicationId (NUNCA el crudo: colisionaría
+        // con el asset kind='note' de la misma publicación — la UNIQUE es
+        // (tenant, source_table, ref_id), sin kind). Sin publicationId,
+        // v5 del contenido. El publicationId real viaja en payload.
+        const bytes = input.publicationId
+            ? null
+            : await fs.promises.readFile(result.path);
         const row = await ctx.store.upsertImageAsset({
             tenantId: input.tenantId,
             sourceTable: input.publicationId ? 'publications' : 'assets',
-            refId: input.publicationId ?? imageAssetRefId(bytes),
+            refId: input.publicationId
+                ? imageRefForPublication(input.publicationId)
+                : imageAssetRefId(bytes as Buffer),
             title: input.title,
             payload: {
                 imagePath: result.path,
                 imageSource: result.source,
+                ...(input.publicationId
+                    ? { publicationId: input.publicationId }
+                    : {}),
                 ...(result.sourceUrl ? { sourceUrl: result.sourceUrl } : {}),
                 ...(result.model ? { model: result.model } : {}),
                 ...(result.personId ? { personId: result.personId } : {}),

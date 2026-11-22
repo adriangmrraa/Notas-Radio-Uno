@@ -35,6 +35,7 @@ import path from 'node:path';
 
 import {
     imageAssetRefId,
+    imageRefForPublication,
     pickBestPersonPhoto,
     resolveImageSource,
     type ImageSourceAttempt,
@@ -322,6 +323,61 @@ describe('resolveImageSource — personsDetected', () => {
             'web:ok',
         ]);
     });
+
+    it('ids malformados se descartan — no envenenan el inArray(uuid)', async () => {
+        seedPerson(T_A, P1);
+        seedPersonPhoto(T_A, P1, 'photo-p1');
+        const { deps } = makeDeps();
+
+        const r = await resolveImageSource(
+            { ...INPUT, personsDetected: ['garbage-no-uuid', '???', P1] },
+            deps,
+        );
+
+        // Sin el filtro, un uuid inválido tiraría la query de fotos y la
+        // etapa person entera — con él, la persona sana gana igual.
+        expect(r.source).toBe('person');
+        expect(r.photoId).toBe('photo-p1');
+    });
+
+    it('personsDetected TODO malformado → degrada limpio a web', async () => {
+        const { deps } = makeDeps();
+
+        const r = await resolveImageSource(
+            { ...INPUT, personsDetected: ['garbage', 'not-a-uuid'] },
+            deps,
+        );
+
+        expect(r.source).toBe('web');
+    });
+
+    it('personId malformado dentro de speakers jsonb se descarta sin tumbar la etapa', async () => {
+        state.transmissions.push({
+            id: TRANS_1,
+            tenantId: T_A,
+            programId: null,
+        });
+        state.transmissionSegments.push({
+            tenantId: T_A,
+            transmissionId: TRANS_1,
+            startMs: 0,
+            speakers: [
+                { label: 'Speaker Roto', personId: 'no-soy-uuid' },
+                { label: 'Speaker OK', personId: P2 },
+            ],
+        });
+        seedPerson(T_A, P2);
+        seedPersonPhoto(T_A, P2, 'photo-p2');
+        const { deps } = makeDeps();
+
+        const r = await resolveImageSource(
+            { ...INPUT, transmissionId: TRANS_1 },
+            deps,
+        );
+
+        expect(r.source).toBe('person');
+        expect(r.personId).toBe(P2);
+    });
 });
 
 // ─── Derivación: transmisión y programa ─────────────────────────────────────
@@ -574,7 +630,7 @@ describe('resolveImageSource — registro kind=image en el ledger', () => {
         });
     });
 
-    it('publicationId → source_table publications + ref_id=publicationId', async () => {
+    it('publicationId → source_table publications + ref DERIVADO (nunca el crudo)', async () => {
         const { deps } = makeDeps();
         const r = await resolveImageSource(
             { ...INPUT, personsDetected: [], publicationId: PUB_1 },
@@ -584,8 +640,78 @@ describe('resolveImageSource — registro kind=image en el ledger', () => {
         expect(r.source).toBe('web');
         const row = state.assets.find((a) => a.id === r.assetLedgerId)!;
         expect(row.sourceTable).toBe('publications');
-        expect(row.refId).toBe(PUB_1);
+        // La UNIQUE (tenant, source_table, ref_id) NO incluye kind — el
+        // crudo colisionaría con el asset kind='note' de la nota. El ref
+        // se deriva con namespace propio y el id real va en payload.
+        expect(row.refId).toBe(imageRefForPublication(PUB_1));
+        expect(row.refId).not.toBe(PUB_1);
+        expect(row.payload.publicationId).toBe(PUB_1);
         expect(row.payload.imageSource).toBe('web');
+    });
+
+    it('NO-colisión: convive con el asset kind=note de la misma publicación', async () => {
+        // syncAssets ya registró la NOTA con la clave que el bug usaba:
+        // (tenant, 'publications', PUB_1). La imagen debe insertar su
+        // propia fila sin pisarla.
+        state.assets.push({
+            id: '00000000-0000-4000-8000-000000000099',
+            tenantId: T_A,
+            kind: 'note',
+            status: 'approved',
+            sourceTable: 'publications',
+            refId: PUB_1,
+            title: 'nota original',
+            payload: { content: 'cuerpo de la nota' },
+            transmissionId: null,
+            createdAt: new Date('2026-03-01'),
+            updatedAt: new Date('2026-03-01'),
+        });
+        const { deps } = makeDeps();
+
+        const r = await resolveImageSource(
+            { ...INPUT, personsDetected: [], publicationId: PUB_1 },
+            deps,
+        );
+
+        expect(r.source).toBe('web');
+        const rows = state.assets.filter(
+            (a) => a.sourceTable === 'publications' && a.refId === PUB_1,
+        );
+        // La nota sigue intacta con SU clave; la imagen vive en la ref derivada.
+        expect(rows).toHaveLength(1);
+        expect(rows[0].kind).toBe('note');
+        expect(rows[0].payload).toEqual({ content: 'cuerpo de la nota' });
+        const img = state.assets.find((a) => a.id === r.assetLedgerId)!;
+        expect(img.kind).toBe('image');
+        expect(img.refId).toBe(imageRefForPublication(PUB_1));
+        expect(img.id).not.toBe(rows[0].id);
+    });
+
+    it('re-registro sin transmissionId preserva el que ya tenía la fila', async () => {
+        // Primer registro CON transmisión → fila vinculada.
+        const { deps } = makeDeps();
+        const r1 = await resolveImageSource(
+            { ...INPUT, personsDetected: [], transmissionId: TRANS_1 },
+            deps,
+        );
+        const refId = imageAssetRefId(JPEG_BYTES);
+        expect(
+            state.assets.find((a) => a.id === r1.assetLedgerId)!
+                .transmissionId,
+        ).toBe(TRANS_1);
+
+        // Upsert del mismo ref SIN transmissionId → no se desvincula.
+        await store.upsertImageAsset({
+            tenantId: T_A,
+            sourceTable: 'assets',
+            refId,
+            title: INPUT.title,
+            payload: { imagePath: '/otro.jpg' },
+            transmissionId: null,
+        });
+        expect(state.assets.find((a) => a.id === r1.assetLedgerId)!.transmissionId).toBe(
+            TRANS_1,
+        );
     });
 
     it('source=asset NO registra una fila nueva (el asset elegido ya es del ledger)', async () => {

@@ -364,9 +364,11 @@ export function createMemoryImageSourceStore(): {
             const now = new Date();
             if (existing) {
                 // ON CONFLICT: campos sí, status NO (igual que el ledger).
+                // transmissionId se preserva si el re-registro no lo trae.
                 existing.title = row.title ?? null;
                 existing.payload = clone(row.payload ?? {});
-                existing.transmissionId = row.transmissionId ?? null;
+                existing.transmissionId =
+                    row.transmissionId ?? existing.transmissionId;
                 existing.updatedAt = now;
                 return { id: existing.id };
             }
