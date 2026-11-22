@@ -47,6 +47,7 @@ import {
   type SpikeOptions,
 } from './chatSpikeService.js';
 import { createYoutubeChatIngester } from './youtubeChatIngester.js';
+import { createTwitchChatIngester } from './twitchChatIngester.js';
 
 // ─── Tipos públicos ─────────────────────────────────────────────────────────
 
@@ -294,7 +295,7 @@ export function createDrizzleChatStore(executor: Database = db): ChatIngestionSt
  */
 export const CHAT_INGESTERS: Record<StreamSourceKind, ChatIngesterFactory | null> = {
   youtube: createYoutubeChatIngester, // F1.2 — innertube + fallback Data API
-  twitch: null, // F1.3
+  twitch: createTwitchChatIngester, // F1.3 — IRC anónimo justinfan (+OAuth opcional)
   kick: null,
   hls: null, // stream directo: no hay chat que ingerir
   upload: null, // VOD subido: no hay live chat (replay = futuro, yt-dlp)
