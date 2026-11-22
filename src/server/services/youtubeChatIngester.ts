@@ -428,20 +428,32 @@ export function mapInnertubeChatPage(payload: unknown): InnertubeChatPage {
   const actions = Array.isArray(live.actions) ? live.actions : [];
   for (const action of actions) {
     const a = action as Record<string, unknown>;
-    const addItem = (a.addChatItemAction ??
-      a.addLiveChatTickerItemAction) as
+    // `get_live_chat_replay` envuelve los items en
+    // `replayChatItemAction.actions[]` — normalizar a la forma plana del
+    // endpoint live (sin este unwrap el camino replay emitía 0 mensajes).
+    const replay = a.replayChatItemAction as
       | Record<string, unknown>
       | undefined;
-    const item = (addItem?.item ?? {}) as Record<string, unknown>;
-    const renderer = (item.liveChatTextMessageRenderer ??
-      item.liveChatPaidMessageRenderer) as
-      | Record<string, unknown>
-      | undefined;
-    if (!renderer) continue;
-    const msg = mapTextMessageRenderer(renderer);
-    if (msg && !seen.has(msg.externalId)) {
-      seen.add(msg.externalId);
-      messages.push(msg);
+    const innerActions = Array.isArray(replay?.actions)
+      ? (replay.actions as unknown[])
+      : [a];
+    for (const rawAction of innerActions) {
+      const ia = rawAction as Record<string, unknown>;
+      const addItem = (ia.addChatItemAction ??
+        ia.addLiveChatTickerItemAction) as
+        | Record<string, unknown>
+        | undefined;
+      const item = (addItem?.item ?? {}) as Record<string, unknown>;
+      const renderer = (item.liveChatTextMessageRenderer ??
+        item.liveChatPaidMessageRenderer) as
+        | Record<string, unknown>
+        | undefined;
+      if (!renderer) continue;
+      const msg = mapTextMessageRenderer(renderer);
+      if (msg && !seen.has(msg.externalId)) {
+        seen.add(msg.externalId);
+        messages.push(msg);
+      }
     }
   }
 
@@ -567,34 +579,66 @@ export function createYoutubeChatIngester(
   const apiKey =
     env.YOUTUBE_API_KEY?.trim() || env.GOOGLE_API_KEY?.trim() || null;
 
+  /**
+   * Dedupe por externalId, acotado a SEEN_IDS_MAX ids (FIFO por orden de
+   * inserción): en un live largo el Set no crece sin techo. El solape de
+   * páginas del polling es inmediato — los ids más viejos no reaparecen,
+   * así que podar el cuarto más antiguo es seguro. La dedupe a nivel DB
+   * (unique transmission/platform/external_id) cubre cualquier borde.
+   */
+  const SEEN_IDS_MAX = 50_000;
   const seenIds = new Set<string>();
   let aborted = false;
   let abortCtl: AbortController | null = null;
+  // Una única promesa/listener de abort por sesión del ingester — N sleeps
+  // compiten contra ella sin acumular listeners en abortCtl.signal.
+  let abortPromise: Promise<void> = new Promise(() => {});
   let loopDone: Promise<void> | null = null;
   let running = false;
 
   const clampPoll = (ms: number) =>
     Math.min(Math.max(ms, POLL_CLAMP_MIN_MS), POLL_CLAMP_MAX_MS);
 
+  function noteSeen(id: string): void {
+    if (seenIds.size >= SEEN_IDS_MAX) {
+      const drop = Math.floor(SEEN_IDS_MAX / 4);
+      const it = seenIds.values();
+      for (let i = 0; i < drop; i++) {
+        const next = it.next();
+        if (next.done) break;
+        seenIds.delete(next.value);
+      }
+    }
+    seenIds.add(id);
+  }
+
+  /**
+   * Fetch con timeout + cancelación de stop(): une el deadline de 15s con
+   * el signal del abortCtl. Manual (no AbortSignal.any) para soportar
+   * Node >= 20.0 — el listener se remueve en finally, sin acumulación.
+   */
   async function fetchText(
     url: string,
     init?: Parameters<ChatFetch>[1],
   ): Promise<Awaited<ReturnType<ChatFetch>>> {
-    return fetchFn(url, {
-      ...init,
-      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-    });
+    const ctl = new AbortController();
+    const timer = setTimeout(() => ctl.abort(), REQUEST_TIMEOUT_MS);
+    const outer = abortCtl?.signal;
+    const onOuterAbort = () => ctl.abort();
+    if (outer?.aborted) ctl.abort();
+    else outer?.addEventListener('abort', onOuterAbort, { once: true });
+    try {
+      return await fetchFn(url, { ...init, signal: ctl.signal });
+    } finally {
+      clearTimeout(timer);
+      outer?.removeEventListener('abort', onOuterAbort);
+    }
   }
 
   /** Sleep que `stop()` interrumpe — nunca retiene el apagado. */
   function interruptibleSleep(ms: number): Promise<void> {
     if (aborted) return Promise.resolve();
-    const signal = abortCtl?.signal;
-    if (!signal || signal.aborted) return sleep(ms);
-    const interrupted = new Promise<void>((resolve) =>
-      signal.addEventListener('abort', () => resolve(), { once: true }),
-    );
-    return Promise.race([sleep(ms), interrupted]).then(() => undefined);
+    return Promise.race([sleep(ms), abortPromise]).then(() => undefined);
   }
 
   /**
@@ -609,7 +653,7 @@ export function createYoutubeChatIngester(
     let emitted = 0;
     for (const m of messages) {
       if (!m.externalId || seenIds.has(m.externalId)) continue;
-      seenIds.add(m.externalId);
+      noteSeen(m.externalId);
       try {
         await ctx.emit({
           externalId: m.externalId,
@@ -779,6 +823,13 @@ export function createYoutubeChatIngester(
       });
       abortCtl = new AbortController();
       aborted = false;
+      abortPromise = new Promise<void>((resolve) =>
+        (abortCtl as AbortController).signal.addEventListener(
+          'abort',
+          () => resolve(),
+          { once: true },
+        ),
+      );
 
       const videoId = extractYouTubeVideoId(ctx.streamUrl);
 

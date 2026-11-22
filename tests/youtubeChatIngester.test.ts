@@ -284,6 +284,49 @@ describe('mapInnertubeChatPage', () => {
         expect(page.messages).toEqual([]);
         expect(page.ended).toBe(true);
     });
+
+    it('replay: desenvuelve replayChatItemAction.actions[] (get_live_chat_replay)', () => {
+        const page = mapInnertubeChatPage({
+            continuationContents: {
+                liveChatReplayContinuationData: {
+                    actions: [
+                        {
+                            replayChatItemAction: {
+                                actions: [
+                                    {
+                                        addChatItemAction: {
+                                            item: {
+                                                liveChatTextMessageRenderer:
+                                                    ytMessage('r1', 'replay msg', 'ana'),
+                                            },
+                                        },
+                                    },
+                                    {
+                                        addChatItemAction: {
+                                            item: {
+                                                liveChatTextMessageRenderer:
+                                                    ytMessage('r2', 'otro replay', 'bob'),
+                                            },
+                                        },
+                                    },
+                                ],
+                            },
+                        },
+                    ],
+                    continuations: [
+                        {
+                            liveChatReplayContinuationData: {
+                                continuation: 'RC2',
+                                timeUntilLastMessageMsec: 2000,
+                            },
+                        },
+                    ],
+                },
+            },
+        });
+        expect(page.messages.map((m) => m.externalId)).toEqual(['r1', 'r2']);
+        expect(page.ended).toBe(false);
+    });
 });
 
 // ─── mapYoutubeDataApiPage / activeLiveChatIdFrom ───────────────────────────
