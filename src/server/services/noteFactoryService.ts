@@ -37,9 +37,25 @@
  * tests — TODA query filtra por `tenant_id`. `generate` es dep inyectable:
  * los tests usan un fake determinista, NUNCA el provider real.
  *
+ * F2.2 — camino único de generación de nota: `generateNote` lee
+ * `transmission_segments` + citas de CUALQUIER fuente (live_capture,
+ * vod_upload, manual, article — el segmento virtual de texto de F2.1 ya
+ * pobló las mismas tablas). Además absorbe los presets legacy de
+ * `newsService` (`TONE_PROMPTS`/`STRUCTURE_PROMPTS`, ahora en
+ * `lib/notePromptPresets`): el caller puede pedir `tone`/`structure` y la
+ * directiva entra al prompt como guía adicional — el rubro sigue siendo
+ * el contrato. Valores desconocidos se rechazan (no hay fallback
+ * silencioso como hacía el legacy).
+ *
+ * La `publications` insertada trae lo que el asset-ledger (PF-10) y los
+ * publish_jobs (PG-06) leen: `source='pipeline'`, `quotes` jsonb con las
+ * citas atribuidas usadas y el slot `contentVariants` (PF-09 lo llena
+ * después por UPDATE).
+ *
  * Errores de dominio como `AppError` con `code` — la ruta los mapea tal
  * cual: transmission_not_found (404), invalid_program (404),
- * invalid_format (422), no_content (422), invalid_model_response (502).
+ * invalid_format (422), invalid_tone (422), invalid_structure (422),
+ * no_content (422), invalid_model_response (502).
  */
 import { and, asc, eq } from 'drizzle-orm';
 
@@ -54,6 +70,12 @@ import type { PublicationSource } from '../db/schema/enums.js';
 import { AppError } from '../lib/errors.js';
 import { resolveAnalysisProvider } from '../lib/analysisProviders.js';
 import {
+    NOTE_STRUCTURE_KEYS,
+    NOTE_TONE_KEYS,
+    STRUCTURE_PROMPTS,
+    TONE_PROMPTS,
+} from '../lib/notePromptPresets.js';
+import {
     attributedQuotesService,
     type AttributedQuote,
 } from './attributedQuotesService.js';
@@ -61,7 +83,10 @@ import {
     programBelongsToTenant,
     resolveEditorialPromptBlock,
 } from './editorialPromptService.js';
-import type { AiUsageContext } from '../../shared/types.js';
+import type {
+    AiUsageContext,
+    ContentVariantsWithExtras,
+} from '../../shared/types.js';
 
 // ---------------------------------------------------------------------------
 // Rubros editoriales — una plantilla por rubro (puro, sin DB)
@@ -157,6 +182,12 @@ export interface InsertNotePublicationInput {
     quotes: AttributedQuote[];
     source: PublicationSource;
     status: string;
+    /**
+     * Slot de variantes multiplataforma (PF-09 las escribe después por
+     * UPDATE). La nota nace con `null` — el publish-job PG-06 lee la
+     * columna junto a `quotes`, el asset-ledger la indexa tal cual.
+     */
+    contentVariants?: ContentVariantsWithExtras | null;
 }
 
 /** Metadatos de la transmisión que el prompt expone como contexto. */
@@ -237,6 +268,7 @@ export function createDrizzleNoteFactoryStore(
                     quotes: v.quotes,
                     source: v.source,
                     status: v.status,
+                    contentVariants: v.contentVariants ?? null,
                 })
                 .returning();
             return row;
@@ -269,11 +301,21 @@ export interface BuildNotePromptInput {
     /** Bloque de línea editorial serializado (PC-06); "" ⇒ sin perfil. */
     editorialBlock?: string;
     transmissionMeta?: NoteTransmissionMeta;
+    /**
+     * F2.2 — presets legacy (`notePromptPresets`) que el caller puede
+     * pedir: `tone` inyecta la directiva de TONE_PROMPTS y `structure`
+     * la de STRUCTURE_PROMPTS, ambas como guía ADICIONAL tras las
+     * instrucciones del rubro (el template sigue mandando: label,
+     * includeQuotes, maxChars). Ya validadas contra sus keys.
+     */
+    tone?: string;
+    structure?: string;
 }
 
 /**
  * Prompt de generación de la nota, determinista: editorialBlock primero
- * (directriz principal del canal), luego las instrucciones del rubro, los
+ * (directriz principal del canal), luego las instrucciones del rubro, las
+ * directivas legacy de tono/estructura cuando el caller las pide, los
  * segmentos con su franja `mm:ss–mm:ss`, las citas atribuidas
  * `“texto” — Nombre` (sólo si el template las incluye) y el contrato de
  * salida JSON `{"title": "...", "body": "..."}`.
@@ -289,6 +331,13 @@ export function buildNotePrompt(input: BuildNotePromptInput): string {
     const metaLines = [
         meta?.status ? `- Estado de la transmisión: ${meta.status}` : null,
         meta?.programName ? `- Programa: ${meta.programName}` : null,
+    ].filter((l): l is string => l !== null);
+
+    const presetLines = [
+        input.tone ? `TONO: ${TONE_PROMPTS[input.tone]}` : null,
+        input.structure
+            ? `ESTRUCTURA (guía adicional): ${STRUCTURE_PROMPTS[input.structure]}`
+            : null,
     ].filter((l): l is string => l !== null);
 
     const segmentLines = input.segments.map((s) => {
@@ -315,6 +364,9 @@ export function buildNotePrompt(input: BuildNotePromptInput): string {
             template.instructions,
             ...(template.maxChars
                 ? [`Extensión máxima del cuerpo: ${template.maxChars} caracteres.`]
+                : []),
+            ...(presetLines.length
+                ? ['', 'DIRECTRICES ADICIONALES DEL PEDIDO:', ...presetLines]
                 : []),
             ...(metaLines.length
                 ? ['', 'CONTEXTO DE LA TRANSMISIÓN:', ...metaLines]
@@ -397,6 +449,17 @@ export interface GenerateNoteInput {
     /** Rubro pedido — validado contra RUBRO_TEMPLATES. */
     format: string;
     programId?: string | null;
+    /**
+     * F2.2 — presets legacy opcionales (`TONE_PROMPTS`/`STRUCTURE_PROMPTS`
+     * de `lib/notePromptPresets`). `structure` es una guía adicional: el
+     * rubro ya elige forma y contrato; si difiere de `format` el prompt
+     * lleva ambas directivas y la del rubro sigue primero. Valores
+     * desconocidos ⇒ `invalid_tone` / `invalid_structure` (422) — se
+     * rechaza el drift de config en vez del fallback silencioso del
+     * legacy (`formal`/`completa`).
+     */
+    tone?: string;
+    structure?: string;
 }
 
 /**
@@ -465,6 +528,20 @@ export async function generateNote(
             'invalid_format',
         );
     }
+    if (input.tone != null && !(input.tone in TONE_PROMPTS)) {
+        throw new AppError(
+            `Tono inválido: '${input.tone}'. Válidos: ${NOTE_TONE_KEYS.join(', ')}`,
+            422,
+            'invalid_tone',
+        );
+    }
+    if (input.structure != null && !(input.structure in STRUCTURE_PROMPTS)) {
+        throw new AppError(
+            `Estructura inválida: '${input.structure}'. Válidas: ${NOTE_STRUCTURE_KEYS.join(', ')}`,
+            422,
+            'invalid_structure',
+        );
+    }
 
     const store = deps.store ?? createDrizzleNoteFactoryStore();
     const belongsToTenant = deps.programBelongsToTenant ?? programBelongsToTenant;
@@ -509,6 +586,8 @@ export async function generateNote(
         quotes,
         editorialBlock: block,
         transmissionMeta: { status: transmission.status },
+        tone: input.tone,
+        structure: input.structure,
     });
 
     const raw = await generate(prompt, {
@@ -530,6 +609,10 @@ export async function generateNote(
         quotes: usedQuotes,
         source: 'pipeline',
         status: 'pending_review',
+        // Slot explícito para PF-09 (network variants) y PG-06 (publish
+        // jobs): la nota nace sin variantes; el UPDATE posterior las
+        // escribe en esta misma columna.
+        contentVariants: null,
     });
 
     return {

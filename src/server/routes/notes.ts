@@ -5,8 +5,15 @@
  *   POST /:id/notes → genera una nota del rubro pedido desde los
  *   segmentos + citas atribuidas de la transmisión y la persiste en
  *   `publications` (source='pipeline', status='pending_review').
- *   Body: { format: 'flash'|'corta'|'completa'|'cronica', programId? }.
+ *   Body: { format: 'flash'|'corta'|'completa'|'cronica', programId?,
+ *           tone?, structure? } — F2.2: presets legacy opcionales del
+ *   canal (TONE_PROMPTS/STRUCTURE_PROMPTS), guías adicionales del rubro.
  *   201 { publication, segmentsUsed, quotesUsed, generatedAt }.
+ *
+ *   Es el endpoint ÚNICO de generación de nota: vale igual para una
+ *   transmisión live, un VOD subido, una manual o un artículo (source
+ *   'article' de F2.1) — el `transmissionId` del path decide; el service
+ *   no distingue fuentes.
  *
  * Aislamiento: el tenant sale SIEMPRE de `req.auth!.tenantId` — una
  * transmisión o programa ajeno ⇒ 404 (no se distingue "no existe" de
@@ -85,12 +92,26 @@ notesRouter.post(
                 programId = body.programId;
             }
 
+            // F2.2: presets legacy opcionales — deben ser strings; la
+            // validación contra TONE_PROMPTS/STRUCTURE_PROMPTS queda en el
+            // service (422 invalid_tone / invalid_structure).
+            for (const key of ['tone', 'structure'] as const) {
+                const v = body[key];
+                if (v !== undefined && v !== null && typeof v !== 'string') {
+                    res.status(400).json({ error: `${key} debe ser string` });
+                    return;
+                }
+            }
+
             const result = await generateNote(
                 {
                     tenantId,
                     transmissionId: req.params.id,
                     format: rubro as NoteRubro,
                     programId,
+                    tone: (body.tone as string | undefined) ?? undefined,
+                    structure:
+                        (body.structure as string | undefined) ?? undefined,
                 },
                 notesRouteDeps,
             );

@@ -29,6 +29,12 @@ import { createMemoryAnalysisEngineStore } from './helpers/memoryAnalysisEngineS
 import { createMemoryArticleIngestStore } from './helpers/memoryArticleIngestStore';
 import { createMemorySegmentsStore } from './helpers/memorySegmentsStore';
 import { createMemoryTransitionRunner } from './helpers/memoryTransitionRunner';
+import { createMemoryNoteFactoryStore } from './helpers/memoryNoteFactoryStore';
+import {
+    generateNote,
+    type NoteFactoryStore,
+} from '../src/server/services/noteFactoryService';
+import type { AttributedQuote } from '../src/server/services/attributedQuotesService';
 
 const T_A = 'tenant-a';
 const PROG_1 = 'prog-1';
@@ -229,6 +235,91 @@ describe('ingestArticle — validación de la URL (article no captura otros buck
         expect(err).toBeInstanceOf(AppError);
         expect((err as AppError).statusCode).toBe(404);
         expect(scrapeArticle).not.toHaveBeenCalled();
+    });
+});
+
+describe('artículo → nota: el camino único de F2.2 end-to-end', () => {
+    it('ingesta article → segmentos del motor → generateNote → publication pending_review', async () => {
+        const { deps, state, segmentsState } = makeDeps();
+
+        const ingest = await ingestArticle({ tenantId: T_A, url: ARTICLE_URL }, deps);
+        const txId = ingest.transmission.id;
+
+        // NoteFactoryStore adaptando los MISMOS estados que la ingesta
+        // llenó — en prod las dos queries pegan en la misma DB.
+        const noteMem = createMemoryNoteFactoryStore();
+        const noteStore: NoteFactoryStore = {
+            getTransmission: async (tenantId, transmissionId) => {
+                const row = state.transmissions.find(
+                    (t) => t.tenantId === tenantId && t.id === transmissionId,
+                );
+                return row
+                    ? { id: row.id, programId: row.programId, status: row.status }
+                    : null;
+            },
+            listSegments: async (tenantId, transmissionId) =>
+                [...segmentsState.segments.values()]
+                    .filter(
+                        (s) =>
+                            s.tenantId === tenantId &&
+                            s.transmissionId === transmissionId,
+                    )
+                    .sort((a, b) => a.startMs - b.startMs)
+                    .map((s) => ({
+                        id: s.id,
+                        startMs: s.startMs,
+                        endMs: s.endMs,
+                        topic: s.topic,
+                        summary: s.summary,
+                        speakers: s.speakers,
+                    })),
+            insertPublication: noteMem.store.insertPublication,
+        };
+
+        const attributed: AttributedQuote = {
+            momentId: 'm-quote',
+            text: 'la inflación baja',
+            startMs: 350,
+            endMs: 500,
+            score: null,
+            reason: 'quote',
+            speakerLabel: 'ministro',
+            personId: 'p-1',
+            personName: 'Ministro de Economía',
+            personPhotoUrl: '/api/persons/p-1/photos/ph-1',
+            attribution: 'person',
+        };
+
+        const result = await generateNote(
+            {
+                tenantId: T_A,
+                transmissionId: txId,
+                format: 'completa',
+                tone: 'analitico',
+            },
+            {
+                store: noteStore,
+                generate: async (prompt) => {
+                    expect(prompt).toContain('Economía');
+                    expect(prompt).toContain('— Ministro de Economía');
+                    expect(prompt).toContain('Tono ANALITICO');
+                    return '{"title": "Nota del artículo", "body": "Cuerpo."}';
+                },
+                editorialBlock: async () => '',
+                listQuotes: async () => [attributed],
+                programBelongsToTenant: async () => true,
+            },
+        );
+
+        const pub = noteMem.state.publications[0];
+        expect(result.publication).toBe(pub);
+        expect(pub).toMatchObject({
+            tenantId: T_A,
+            source: 'pipeline',
+            status: 'pending_review',
+            contentVariants: null,
+        });
+        expect(pub.quotes).toEqual([attributed]);
     });
 });
 

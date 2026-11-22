@@ -1,4 +1,8 @@
 import { chatCompletion } from "./aiSdkService.js";
+import {
+  STRUCTURE_PROMPTS,
+  TONE_PROMPTS,
+} from "../lib/notePromptPresets.js";
 import type { AiUsageContext, NewsGenerationOptions } from "../../shared/types.js";
 
 /** Defaults para todo menos usageContext (opcional — no tiene default). */
@@ -6,28 +10,6 @@ type ResolvedNewsOptions = Required<Omit<NewsGenerationOptions, "usageContext">>
   Pick<NewsGenerationOptions, "usageContext">;
 
 const PLATFORM_NAME = process.env.PLATFORM_NAME || "Noticias";
-
-const TONE_PROMPTS: Record<string, string> = {
-  formal:
-    "Tono FORMAL: lenguaje institucional, preciso y sobrio. Oraciones estructuradas con sujeto-verbo-predicado claro. Evitar coloquialismos. Citar fuentes con nombre y cargo cuando esten disponibles.",
-  informal:
-    "Tono INFORMAL: lenguaje cercano y accesible sin perder rigurosidad periodistica. Permitir expresiones coloquiales argentinas ('se viene', 'pega fuerte'). Mantener datos duros pero explicarlos con naturalidad.",
-  urgente:
-    "Tono ULTIMO MOMENTO: maxima inmediatez. Oraciones cortas y punzantes. Arrancar con el hecho duro. Usar presente indicativo ('confirman', 'anuncian'). Transmitir la gravedad sin sensacionalismo.",
-  analitico:
-    "Tono ANALITICO: contextualizar cada hecho con antecedentes y consecuencias. Relacionar con tendencias mas amplias. Incluir perspectivas multiples. Usar lenguaje reflexivo ('esto implica que', 'en el marco de').",
-};
-
-const STRUCTURE_PROMPTS: Record<string, string> = {
-  flash:
-    "FLASH INFORMATIVO: Exactamente 2-3 oraciones. Primera oracion = hecho + protagonista + lugar. Segunda = dato complementario o consecuencia inmediata. Sin introduccion ni cierre.",
-  corta:
-    "NOTA CORTA: Un parrafo de 4-5 oraciones. Abrir con el hecho principal respondiendo que-quien-donde. Desarrollar con un dato de contexto. Cerrar con impacto o proyeccion.",
-  completa:
-    "NOTA COMPLETA: 3-4 parrafos. P1: Lead informativo (que, quien, cuando, donde, por que). P2: Desarrollo con detalles, cifras y declaraciones. P3: Contexto y antecedentes relevantes. P4 (opcional): Reacciones o proyeccion futura.",
-  cronica:
-    "CRONICA: 4-5 parrafos narrativos. Abrir con la escena o momento mas impactante (in medias res). Desarrollar cronologicamente incorporando voces directas entre comillas. Incluir descripciones del ambiente. Cerrar con una reflexion que conecte con el lector.",
-};
 
 const SYSTEM_PROMPT_NEWS = `Sos un periodista senior de ${PLATFORM_NAME}. Tu trabajo es redactar notas periodisticas precisas y profesionales.
 
@@ -193,4 +175,8 @@ Genera UN SOLO titulo:`,
   }
 }
 
-export { generateNewsCopy, generateTitle, TONE_PROMPTS, STRUCTURE_PROMPTS };
+export { generateNewsCopy, generateTitle };
+// Los presets viven en lib/notePromptPresets (F2.2 — única fuente para
+// este servicio y noteFactoryService). Se re-exportan por back-compat:
+// routes/pipeline.ts los lista para el picker del pipeline legacy.
+export { TONE_PROMPTS, STRUCTURE_PROMPTS };
