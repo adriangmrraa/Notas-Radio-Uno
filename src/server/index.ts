@@ -15,14 +15,12 @@ import { dirname } from "path";
 dotenv.config();
 
 import { runMigrations } from "./db/migrate.js";
-import { registerPipelineRoutes } from "./routes/pipeline.js";
+
 import { registerMetaRoutes } from "./routes/meta.js";
 import { registerHistoryRoutes } from "./routes/history.js";
 import { registerSettingsRoutes } from "./routes/settings.js";
 import { registerGenerateRoutes } from "./routes/generate.js";
-import { registerCaptureRoutes } from "./routes/capture.js";
 import { registerAgentRoutes } from "./routes/agents.js";
-import { registerPipelineConfigRoutes } from "./routes/pipelineConfig.js";
 import { registerBrandingRoutes } from "./routes/branding.js";
 import { registerProgramRoutes } from "./routes/programs.js";
 import { registerConductorRoutes } from "./routes/conductors.js";
@@ -37,12 +35,12 @@ import { authRouter } from "./routes/auth.js";
 import { optionalAuth, viewerWriteGuard } from "./middleware/authz.js";
 import { requestIdMiddleware } from "./middleware/requestId.js";
 import { log } from "./lib/logger.js";
+import { parseProcessRole, isWorkerRole } from "./lib/processRole.js";
 import { billingRouter } from "./routes/billing.js";
 import { teamRouter } from "./routes/team.js";
 import { adminRouter } from "./routes/admin.js";
 import { featuresRouter } from "./routes/features.js";
 import { connectionsRouter } from "./routes/connections.js";
-import { jobsRouter } from "./routes/jobs.js";
 import { imageEditRouter } from "./routes/imageEdit.js";
 import { personsRouter } from "./routes/persons.js";
 import { onboardingRouter } from "./routes/onboarding.js";
@@ -87,7 +85,6 @@ const PROJECT_ROOT = path.resolve(__dirname, "..", "..");
 // Transcription file setup
 // ---------------------------------------------------------------------------
 const OUTPUT_DIR = path.join(PROJECT_ROOT, "output");
-const TRANSCRIPTION_FILE = path.join(OUTPUT_DIR, "transcripciones.json");
 
 // Ensure output directory exists
 if (!fs.existsSync(OUTPUT_DIR)) {
@@ -107,16 +104,6 @@ try {
 } catch (err) {
   log.error("Error al leer el directorio de output", { err });
 }
-
-// Reset transcription file
-if (fs.existsSync(TRANSCRIPTION_FILE)) {
-  fs.unlinkSync(TRANSCRIPTION_FILE);
-  log.info("Archivo de transcripciones eliminado.");
-}
-
-const initialData = { transcriptions: [] as unknown[] };
-fs.writeFileSync(TRANSCRIPTION_FILE, JSON.stringify(initialData, null, 4), "utf-8");
-log.info("Archivo JSON de transcripciones inicializado.");
 
 // ---------------------------------------------------------------------------
 // Express + Socket.IO setup
@@ -259,19 +246,6 @@ registerPublicPageRoutes(app);
 app.use("/api/health", healthRouter);
 
 // ---------------------------------------------------------------------------
-// API route to get transcription file content
-// ---------------------------------------------------------------------------
-app.get("/api/get-transcriptions", (_req, res) => {
-  try {
-    const transcriptionData = fs.readFileSync(TRANSCRIPTION_FILE, "utf-8");
-    res.json(JSON.parse(transcriptionData));
-  } catch (error) {
-    log.error("Error al leer el archivo de transcripciones", { err: error });
-    res.status(500).json({ transcriptions: [] });
-  }
-});
-
-// ---------------------------------------------------------------------------
 // Auth routes
 // ---------------------------------------------------------------------------
 app.use("/api/auth", authRouter);
@@ -280,7 +254,6 @@ app.use("/api/team", teamRouter);
 app.use("/api/admin", adminRouter);
 app.use("/api/features", featuresRouter);
 app.use("/api/connections", connectionsRouter);
-app.use("/api/jobs", jobsRouter);
 app.use("/api/images", imageEditRouter);
 app.use("/api/persons", personsRouter);
 app.use("/api/onboarding", onboardingRouter);
@@ -312,42 +285,57 @@ initNotificationService(io);
 initLiveAlertsService(io);
 initTransmissionService(io);
 initLiveAnalysisRunner(io);
-initJobScheduler(io);
-// TODO: si se introduce un flag PROCESS_ROLE (proceso worker vs API-only),
-// este scheduler no debe arrancar en el proceso que sólo sirve API.
-initTransmissionScheduler(io);
-// PF-04: cola de render de clips. Los demás schedulers no tienen env-guard;
-// este es el primero — RENDER_WORKER_ENABLED=0 lo apaga (p.ej. proceso
-// API-only hasta que exista PROCESS_ROLE).
-if (process.env.RENDER_WORKER_ENABLED !== "0") {
-  initClipRenderWorker(io);
+
+// ---------------------------------------------------------------------------
+// PROCESS_ROLE (Épica J / PJ-04) — separación de roles de proceso.
+//   'all'    (default): API + workers/schedulers (despliegue monolítico).
+//   'api':    sólo HTTP + Socket.IO — ningún scheduler ni worker arranca.
+//   'worker': workers/schedulers (la API también queda montada — limitación
+//             honesta: index.ts es un sólo módulo; para un worker puro sin
+//             HTTP haría falta un entrypoint separado).
+// Los env-guards individuales (*_WORKER_ENABLED=0) siguen vigentes: un
+// proceso 'worker' puede apagar piezas puntuales sin tocar el rol.
+// LIMITACIÓN documentada: los eventos Socket.IO que emiten los workers
+// (clip:render:*, publish:job:*, job:queue:*, transmission:status…) salen
+// por el `io` del PROCESO que corre el worker. Con roles separados
+// (api ≠ worker en procesos distintos) esos eventos NO llegan a los
+// clientes conectados al proceso API — haría falta un adapter compartido
+// (Redis) entre procesos. Documentado en docs/DEPLOYMENT_EASYPANEL.md.
+// ---------------------------------------------------------------------------
+const PROCESS_ROLE = parseProcessRole(process.env.PROCESS_ROLE);
+if (process.env.PROCESS_ROLE && PROCESS_ROLE !== process.env.PROCESS_ROLE.trim().toLowerCase()) {
+  log.warn(`[Server] PROCESS_ROLE="${process.env.PROCESS_ROLE}" inválido — usando "all"`);
 }
-// PG-05: worker de la cola publish_jobs — PUBLISH_WORKER_ENABLED=0 lo apaga
-// (mismo patrón que RENDER_WORKER_ENABLED para procesos API-only).
-if (process.env.PUBLISH_WORKER_ENABLED !== "0") {
-  initPublishWorker(io);
+log.info(`[Server] PROCESS_ROLE=${PROCESS_ROLE}`);
+
+if (isWorkerRole(PROCESS_ROLE)) {
+  initJobScheduler(io);
+  initTransmissionScheduler(io);
+  // PF-04: cola de render de clips — RENDER_WORKER_ENABLED=0 lo apaga.
+  if (process.env.RENDER_WORKER_ENABLED !== "0") {
+    initClipRenderWorker(io);
+  }
+  // PG-05: worker de la cola publish_jobs — PUBLISH_WORKER_ENABLED=0 lo apaga.
+  if (process.env.PUBLISH_WORKER_ENABLED !== "0") {
+    initPublishWorker(io);
+  }
+  // PI-01: worker de la cola genérica job_queue — JOB_QUEUE_WORKER_ENABLED=0.
+  if (process.env.JOB_QUEUE_WORKER_ENABLED !== "0") {
+    initJobQueueWorker(io);
+  }
+  initDossierScheduler();
+} else {
+  log.info("[Server] PROCESS_ROLE=api — workers y schedulers NO arrancan en este proceso");
 }
-// PI-01: worker de la cola genérica job_queue — JOB_QUEUE_WORKER_ENABLED=0
-// lo apaga (mismo patrón que RENDER_WORKER_ENABLED / PUBLISH_WORKER_ENABLED).
-if (process.env.JOB_QUEUE_WORKER_ENABLED !== "0") {
-  initJobQueueWorker(io);
-}
-initDossierScheduler();
 
 // ---------------------------------------------------------------------------
 // Register route modules
 // ---------------------------------------------------------------------------
-registerPipelineRoutes(app, io);
 registerMetaRoutes(app);
 registerHistoryRoutes(app, io);
 registerSettingsRoutes(app);
 registerGenerateRoutes(app, io, upload);
-registerCaptureRoutes(app, io, {
-  transcriptionFile: TRANSCRIPTION_FILE,
-  projectRoot: PROJECT_ROOT,
-});
 registerAgentRoutes(app);
-registerPipelineConfigRoutes(app);
 registerBrandingRoutes(app);
 registerProgramRoutes(app);
 registerConductorRoutes(app);
@@ -424,4 +412,4 @@ app.get("*", (_req, res) => {
   });
 })();
 
-export { app, io, httpServer, TRANSCRIPTION_FILE, OUTPUT_DIR, PROJECT_ROOT };
+export { app, io, httpServer, OUTPUT_DIR, PROJECT_ROOT };

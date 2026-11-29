@@ -16,7 +16,7 @@
     "db:studio": "npx drizzle-kit studio",
     "test": "vitest run",
     "test:responsive": "node scripts/responsive-smoke.mjs",
-    "postinstall": "cd remotion && npm install",
+    "postinstall": "node scripts/postinstall-remotion.mjs",
     "remotion:studio": "cd remotion && npm run studio",
     "remotion:render": "cd remotion && npm run render"
   },
@@ -27,6 +27,7 @@
     "@ai-sdk/google": "^3.0.53",
     "@ai-sdk/openai": "^3.0.48",
     "@ai-sdk/react": "^3.0.143",
+    "@aws-sdk/client-s3": "3.1166.0",
     "@base-ui/react": "^1.3.0",
     "@fontsource-variable/geist": "^5.2.8",
     "@napi-rs/canvas": "^0.1.65",
