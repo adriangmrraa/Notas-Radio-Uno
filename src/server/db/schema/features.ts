@@ -91,3 +91,25 @@ export const impersonationSessions = pgTable(
     index('impersonation_sessions_expires_at_idx').on(t.expiresAt),
   ],
 );
+
+// ── admin_impersonations — sesiones de impersonación (gurnard saas_t2) ────────
+export const adminImpersonations = pgTable(
+  'admin_impersonations',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    adminUserId: uuid('admin_user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id, { onDelete: 'cascade' }),
+    startedAt: timestamp('started_at', { withTimezone: true }).notNull().defaultNow(),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    endedAt: timestamp('ended_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index('admin_impersonations_admin_user_id_idx').on(t.adminUserId),
+    index('admin_impersonations_tenant_id_idx').on(t.tenantId),
+  ],
+);

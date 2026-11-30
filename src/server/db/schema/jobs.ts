@@ -14,6 +14,8 @@ import {
 import { scheduleTypeEnum, jobExecutionStatusEnum } from './enums.js';
 import { tenants } from './tenants.js';
 import { users } from './users.js';
+import { programs } from './programs.js';
+import { transmissions } from './transmissions.js';
 
 export const scheduledJobs = pgTable(
   'scheduled_jobs',
@@ -34,6 +36,7 @@ export const scheduledJobs = pgTable(
     durationMinutes: integer('duration_minutes').notNull(),
     timezone: varchar('timezone', { length: 50 }).notNull().default('America/Argentina/Buenos_Aires'),
     scheduledDate: date('scheduled_date'),
+    programId: uuid('program_id').references(() => programs.id, { onDelete: 'set null' }),
     pipelineConfig: jsonb('pipeline_config').notNull().default({}),
     isActive: boolean('is_active').notNull().default(true),
     lastRunAt: timestamp('last_run_at', { withTimezone: true }),
@@ -71,6 +74,7 @@ export const jobExecutions = pgTable(
     errorMessage: text('error_message'),
     errorCount: integer('error_count').notNull().default(0),
     executionLog: jsonb('execution_log').notNull().default([]),
+    transmissionId: uuid('transmission_id').references(() => transmissions.id, { onDelete: 'set null' }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [

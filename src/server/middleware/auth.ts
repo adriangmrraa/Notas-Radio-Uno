@@ -6,7 +6,7 @@ import { AppError } from '../lib/errors.js';
 import type { UserRole } from '../db/schema/enums.js';
 import { subscriptions, users } from '../db/schema/index.js';
 import { requireActiveMembership } from '../services/membershipService.js';
-import { recordAuditEvent, AUDIT_ACTIONS } from '../services/auditService.js';
+import { recordAuditEvent, auditForbiddenAttempt, AUDIT_ACTIONS } from '../services/auditService.js';
 import { jwtSecret } from '../lib/jwtSecret.js';
 
 const JWT_SECRET = jwtSecret();
@@ -195,6 +195,7 @@ export function requireRole(...roles: UserRole[]) {
         }
 
         if (!roles.includes(req.auth.role)) {
+            auditForbiddenAttempt(req, roles);
             res.status(403).json({ error: 'No tienes permisos para esta accion' });
             return;
         }

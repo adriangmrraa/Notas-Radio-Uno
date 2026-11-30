@@ -6,6 +6,7 @@ import {
   integer,
   timestamp,
   jsonb,
+  unique,
   index,
 } from 'drizzle-orm/pg-core';
 import { tenants } from './tenants.js';
@@ -88,5 +89,34 @@ export const jobQueue = pgTable(
     // Query exacta del claim: status='pending' AND run_at <= now ORDER BY run_at.
     index('job_queue_status_run_at_idx').on(t.status, t.runAt),
     index('job_queue_tenant_id_created_at_idx').on(t.tenantId, t.createdAt),
+  ],
+);
+
+// ── jobs_queue — cola Postgres con SKIP LOCKED + dead-letter (gurnard saas_t2) ─
+export const gurnardJobQueueStatusValues = ['pending', 'running', 'done', 'failed', 'dead'] as const;
+export type GurnardJobQueueStatus = (typeof gurnardJobQueueStatusValues)[number];
+
+export const jobsQueue = pgTable(
+  'jobs_queue',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    type: varchar('type', { length: 40 }).notNull(),
+    payload: jsonb('payload').notNull(),
+    status: varchar('status', { length: 10 }).notNull().default('pending').$type<GurnardJobQueueStatus>(),
+    attempts: integer('attempts').notNull().default(0),
+    maxAttempts: integer('max_attempts').notNull().default(3),
+    runAt: timestamp('run_at', { withTimezone: true }).notNull().defaultNow(),
+    lockedBy: varchar('locked_by', { length: 60 }),
+    lockedAt: timestamp('locked_at', { withTimezone: true }),
+    lastError: text('last_error'),
+    tenantId: uuid('tenant_id').references(() => tenants.id, { onDelete: 'set null' }),
+    dedupKey: varchar('dedup_key', { length: 120 }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow().$onUpdateFn(() => new Date()),
+  },
+  (t) => [
+    unique('jobs_queue_dedup_key_unique').on(t.dedupKey),
+    index('jobs_queue_status_run_at_idx').on(t.status, t.runAt),
+    index('jobs_queue_tenant_id_status_idx').on(t.tenantId, t.status),
   ],
 );

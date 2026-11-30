@@ -82,3 +82,31 @@ export const aiUsageEvents = pgTable(
     index('ai_usage_events_transmission_idx').on(t.transmissionId),
   ],
 );
+
+// ── ai_cost_records — métricas de costo IA por tenant/transmisión (gurnard) ───
+export const aiCostKindValues = ['video_analysis', 'transcription', 'image', 'text', 'face'] as const;
+export type AiCostKind = (typeof aiCostKindValues)[number];
+
+export const aiCostUnitValues = ['tokens', 'minutes', 'images', 'frames'] as const;
+export type AiCostUnit = (typeof aiCostUnitValues)[number];
+
+export const aiCostRecords = pgTable(
+  'ai_cost_records',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id, { onDelete: 'cascade' }),
+    transmissionId: uuid('transmission_id').references(() => transmissions.id, { onDelete: 'set null' }),
+    provider: varchar('provider', { length: 30 }),
+    kind: varchar('kind', { length: 30 }).$type<AiCostKind>(),
+    units: numeric('units', { precision: 14, scale: 4 }),
+    unit: varchar('unit', { length: 20 }).$type<AiCostUnit>(),
+    costEstimateUsd: numeric('cost_estimate_usd', { precision: 10, scale: 5 }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index('ai_cost_records_tenant_id_created_at_idx').on(t.tenantId, t.createdAt),
+    index('ai_cost_records_transmission_id_idx').on(t.transmissionId),
+  ],
+);

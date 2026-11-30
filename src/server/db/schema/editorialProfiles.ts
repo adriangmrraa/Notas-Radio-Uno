@@ -4,14 +4,17 @@ import {
   varchar,
   text,
   boolean,
+  integer,
   timestamp,
   jsonb,
+  unique,
   index,
   uniqueIndex,
 } from 'drizzle-orm/pg-core';
 import { sql } from 'drizzle-orm';
 import { tenants } from './tenants.js';
 import { programs } from './programs.js';
+import { users } from './users.js';
 
 /**
  * editorial_profiles — línea editorial del canal.
@@ -58,5 +61,23 @@ export const editorialProfiles = pgTable(
       .where(sql`${t.programId} is null`),
     index('editorial_profiles_tenant_id_idx').on(t.tenantId),
     index('editorial_profiles_program_id_idx').on(t.programId),
+  ],
+);
+
+// ── editorial_profile_versions — historial de versiones del perfil (gurnard) ──
+export const editorialProfileVersions = pgTable(
+  'editorial_profile_versions',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    profileId: uuid('profile_id')
+      .notNull()
+      .references(() => editorialProfiles.id, { onDelete: 'cascade' }),
+    version: integer('version').notNull(),
+    snapshot: jsonb('snapshot').notNull(),
+    updatedBy: uuid('updated_by').references(() => users.id, { onDelete: 'set null' }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    unique('editorial_profile_versions_profile_id_version_unique').on(t.profileId, t.version),
   ],
 );

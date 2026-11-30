@@ -5,14 +5,20 @@ import {
   text,
   boolean,
   integer,
+  bigint,
+  numeric,
   timestamp,
   jsonb,
+  date,
+  uniqueIndex,
   index,
 } from 'drizzle-orm/pg-core';
+import { sql } from 'drizzle-orm';
 import type { AnyPgColumn } from 'drizzle-orm/pg-core';
 import { transmissionSourceEnum, transmissionStatusEnum } from './enums.js';
 import { tenants } from './tenants.js';
 import { programs } from './programs.js';
+import { persons } from './persons.js';
 
 // ── transmissions — una corrida/estado de una transmisión ─────────────────────
 export const transmissions = pgTable(
@@ -86,5 +92,60 @@ export const scheduledTransmissions = pgTable(
     index('scheduled_transmissions_tenant_next_run_at_idx').on(t.tenantId, t.nextRunAt),
     index('scheduled_transmissions_program_id_idx').on(t.programId),
     index('scheduled_transmissions_last_transmission_id_idx').on(t.lastTransmissionId),
+  ],
+);
+
+// ── person_appearances — apariciones de personas en la transmisión ────────────
+export const appearanceSourceValues = ['face', 'fusion', 'manual'] as const;
+export type AppearanceSource = (typeof appearanceSourceValues)[number];
+
+export const personAppearances = pgTable(
+  'person_appearances',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    transmissionId: uuid('transmission_id')
+      .notNull()
+      .references(() => transmissions.id, { onDelete: 'cascade' }),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id, { onDelete: 'cascade' }),
+    personId: uuid('person_id').references(() => persons.id, { onDelete: 'set null' }),
+    speakerLabel: varchar('speaker_label', { length: 10 }),
+    source: varchar('source', { length: 10 }).notNull().$type<AppearanceSource>(),
+    startMs: bigint('start_ms', { mode: 'number' }).notNull(),
+    endMs: bigint('end_ms', { mode: 'number' }).notNull(),
+    confidence: numeric('confidence', { precision: 4, scale: 3 }),
+    bbox: jsonb('bbox'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index('person_appearances_transmission_id_idx').on(t.transmissionId),
+    index('person_appearances_tenant_id_person_id_idx').on(t.tenantId, t.personId),
+  ],
+);
+
+// ── person_transmission — invitado puntual por fecha/transmisión ──────────────
+export const personTransmission = pgTable(
+  'person_transmission',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id, { onDelete: 'cascade' }),
+    personId: uuid('person_id')
+      .notNull()
+      .references(() => persons.id, { onDelete: 'cascade' }),
+    transmissionId: uuid('transmission_id').references(() => transmissions.id, { onDelete: 'set null' }),
+    programId: uuid('program_id').references(() => programs.id, { onDelete: 'set null' }),
+    scheduledDate: date('scheduled_date'),
+    role: varchar('role', { length: 20 }).notNull().default('guest'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index('person_transmission_tenant_id_scheduled_date_idx').on(t.tenantId, t.scheduledDate),
+    index('person_transmission_tenant_id_transmission_id_idx').on(t.tenantId, t.transmissionId),
+    uniqueIndex('person_transmission_person_id_transmission_id_unique')
+      .on(t.personId, t.transmissionId)
+      .where(sql`${t.transmissionId} is not null`),
   ],
 );

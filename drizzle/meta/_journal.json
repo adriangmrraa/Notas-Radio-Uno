@@ -176,6 +176,48 @@
       "when": 1795311981800,
       "tag": "0024_young_tag",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1794194328049,
+      "tag": "0025_jobs_program_id",
+      "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1794195066394,
+      "tag": "0026_core_t1",
+      "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1794195126457,
+      "tag": "0027_saas_t2",
+      "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "7",
+      "when": 1794195150538,
+      "tag": "0028_publish_t3",
+      "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1794195218277,
+      "tag": "0029_backfill",
+      "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1794195268564,
+      "tag": "0030_users_tenant_nullable",
+      "breakpoints": true
     }
   ]
 }

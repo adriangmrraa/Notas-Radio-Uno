@@ -77,6 +77,21 @@ export const AUDIT_ACTIONS = {
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[keyof typeof AUDIT_ACTIONS];
 
+// Claves que NUNCA se persisten en metadata (portado de gurnard auditService).
+const SECRET_KEY_RE = /token|secret|password|credential|apikey|api_key|authorization|cookie|private/i;
+
+function sanitizeMetadata(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(sanitizeMetadata);
+  if (value && typeof value === 'object') {
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+      out[k] = SECRET_KEY_RE.test(k) ? '[redacted]' : sanitizeMetadata(v);
+    }
+    return out;
+  }
+  return value;
+}
+
 /** Escribe un evento de auditoría. Nunca lanza. */
 export async function recordAuditEvent(input: AuditEventInput): Promise<void> {
   try {
@@ -92,11 +107,33 @@ export async function recordAuditEvent(input: AuditEventInput): Promise<void> {
       impersonatedByUserId: input.impersonatedByUserId ?? null,
       ipAddress: input.ipAddress ?? null,
       userAgent: input.userAgent ?? null,
-      metadata: input.metadata ?? {},
+      metadata: (sanitizeMetadata(input.metadata ?? {}) as Record<string, unknown>),
     });
   } catch (err) {
     console.error('[Audit] No se pudo registrar el evento', input.action, err);
   }
+}
+
+/**
+ * Registra un intento denegado por rol (403). Fire-and-forget: nunca bloquea
+ * ni rompe la respuesta al cliente.
+ */
+export function auditForbiddenAttempt(req: Request, requiredRoles: string[]): void {
+  void recordAuditEvent({
+    action: 'forbidden_attempt',
+    tenantId: req.auth?.tenantId ?? null,
+    userId: req.auth?.userId ?? null,
+    actorRole: req.auth?.role ?? null,
+    actorEmail: req.auth?.email ?? null,
+    outcome: 'denied',
+    ipAddress: req.ip ?? null,
+    userAgent: req.get('user-agent') ?? null,
+    metadata: {
+      method: req.method,
+      path: req.originalUrl ?? req.url,
+      requiredRoles,
+    },
+  });
 }
 
 /** Deriva actor, tenant, IP y user-agent del request autenticado. */

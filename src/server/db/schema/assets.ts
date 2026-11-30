@@ -3,14 +3,19 @@ import {
   uuid,
   varchar,
   text,
+  boolean,
+  integer,
+  numeric,
   timestamp,
   jsonb,
+  primaryKey,
   index,
   unique,
 } from 'drizzle-orm/pg-core';
 import type { AnyPgColumn } from 'drizzle-orm/pg-core';
 import { tenants } from './tenants.js';
 import { transmissions } from './transmissions.js';
+import { persons } from './persons.js';
 
 /**
  * assets — ledger editorial unificado (PF-10, Épica F — cierra la épica).
@@ -91,5 +96,46 @@ export const assets = pgTable(
       t.sourceTable,
       t.refId,
     ),
+  ],
+);
+
+// ── asset_persons — personas atribuidas/mencionadas en el asset (gurnard T-07) ──
+export const assetPersonRoleValues = ['speaker', 'mentioned', 'cited'] as const;
+export type AssetPersonRole = (typeof assetPersonRoleValues)[number];
+
+export const assetPersons = pgTable(
+  'asset_persons',
+  {
+    assetId: uuid('asset_id')
+      .notNull()
+      .references(() => assets.id, { onDelete: 'cascade' }),
+    personId: uuid('person_id')
+      .notNull()
+      .references(() => persons.id, { onDelete: 'cascade' }),
+    role: varchar('role', { length: 10 }).notNull().$type<AssetPersonRole>(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.assetId, t.personId, t.role] }),
+    index('asset_persons_person_id_idx').on(t.personId),
+  ],
+);
+
+// ── image_models — catálogo global de modelos de imagen (gurnard T-07) ────────
+export const imageModels = pgTable(
+  'image_models',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    key: varchar('key', { length: 50 }).notNull(),
+    provider: varchar('provider', { length: 30 }),
+    displayName: varchar('display_name', { length: 100 }),
+    capabilities: jsonb('capabilities'),
+    costPerImage: numeric('cost_per_image', { precision: 10, scale: 5 }),
+    isEnabled: boolean('is_enabled').notNull().default(true),
+    planGating: jsonb('plan_gating'),
+    sortOrder: integer('sort_order'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    unique('image_models_key_unique').on(t.key),
   ],
 );

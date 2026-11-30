@@ -52,6 +52,7 @@ import { publishChannelsRouter } from "./routes/publishChannels.js";
 import { jobQueueRouter } from "./routes/jobQueue.js";
 import { aiUsageRouter } from "./routes/aiUsage.js";
 import { healthRouter } from "./routes/health.js";
+import { internalMediaRouter } from "./routes/internalMedia.js";
 import { initJobScheduler } from "./services/jobSchedulerService.js";
 import { initClipRenderWorker } from "./services/clipRenderWorker.js";
 import { initPublishWorker } from "./services/publishWorker.js";
@@ -276,6 +277,9 @@ app.use("/api/publish-channels", publishChannelsRouter);
 app.use("/api/job-queue", jobQueueRouter);
 // PI-03: ledger de consumo de IA — resumen tenant-scoped de ai_usage_events.
 app.use("/api/ai-usage", aiUsageRouter);
+// Gurnard D13: media privada del engine — auth propia via token firmado (?t=),
+// sin JWT. La sirve internalMediaRouter con verifyMediaToken.
+app.use("/internal/media", internalMediaRouter);
 
 // Initialize background services
 initNotificationService(io);

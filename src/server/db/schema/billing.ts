@@ -11,6 +11,7 @@ import {
   bigint,
   date,
   unique,
+  primaryKey,
   index,
 } from 'drizzle-orm/pg-core';
 import {
@@ -53,6 +54,11 @@ export const plans = pgTable('plans', {
   maxTeamMembers: integer('max_team_members').notNull().default(1),
   maxConnectedPlatforms: integer('max_connected_platforms'),
   maxStorageGb: integer('max_storage_gb').notNull().default(5),
+  maxTransmissionsPerMonth: integer('max_transmissions_per_month'),
+  maxDurationMinutes: integer('max_duration_minutes'),
+  maxPersons: integer('max_persons'),
+  maxTenants: integer('max_tenants'),
+  retentionDays: integer('retention_days'),
   features: jsonb('features').notNull().default({}),
   isActive: boolean('is_active').notNull().default(true),
   sortOrder: integer('sort_order').notNull().default(0),
@@ -90,6 +96,11 @@ export const subscriptions = pgTable(
     suspendedAt: timestamp('suspended_at', { withTimezone: true }),
     /** Transmisiones que incluye el trial (default 2; un admin puede extenderlo). */
     trialTransmissionsIncluded: integer('trial_transmissions_included').notNull().default(2),
+    // ── Gurnard saas_t2: congelado de precio y referencia del provider ────────
+    frozenPrice: numeric('frozen_price', { precision: 10, scale: 2 }),
+    frozenCurrency: varchar('frozen_currency', { length: 3 }),
+    cancelReason: text('cancel_reason'),
+    providerRef: jsonb('provider_ref'),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow().$onUpdateFn(() => new Date()),
   },
@@ -263,5 +274,24 @@ export const billingEvents = pgTable(
   (t) => [
     unique('billing_events_provider_external_event_id_unique').on(t.provider, t.externalEventId),
     index('billing_events_tenant_id_idx').on(t.tenantId),
+  ],
+);
+
+// ── tenant_quotas — cupos por tenant/período (gurnard saas_t2) ────────────────
+export const tenantQuotas = pgTable(
+  'tenant_quotas',
+  {
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id, { onDelete: 'cascade' }),
+    period: varchar('period', { length: 7 }).notNull(),
+    transmissionsCount: integer('transmissions_count').notNull().default(0),
+    pipelineHours: numeric('pipeline_hours', { precision: 10, scale: 2 }).notNull().default('0'),
+    extraTransmissions: integer('extra_transmissions').notNull().default(0),
+    storageMb: numeric('storage_mb', { precision: 10, scale: 2 }).notNull().default('0'),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow().$onUpdateFn(() => new Date()),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.period] }),
   ],
 );
