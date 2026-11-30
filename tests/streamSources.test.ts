@@ -11,6 +11,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
     detectStreamSource,
+    isArticleUrl,
     isExplicitStreamUrl,
     isHttpUrl,
     STREAM_SOURCES,
@@ -67,8 +68,39 @@ describe('detectStreamSource — upload', () => {
     });
 });
 
+describe('detectStreamSource — article es opt-in (F2.1)', () => {
+    it('una URL de noticia NO se auto-detecta: sigue cayendo en hls', () => {
+        // Una URL de artículo es indistinguible de una URL genérica — el
+        // bucket residual http(s) sigue siendo `hls`; el kind 'article' lo
+        // elige el endpoint dedicado (POST /api/transmissions/article).
+        expect(kind('https://elcomercial.com/nota/123-inflacion')).toBe('hls');
+        expect(kind('https://www.lanacion.com.ar/economia/nota-123')).toBe('hls');
+    });
+
+    it('article no captura URLs que sí son video/stream (autoDetect)', () => {
+        // Aunque el caller eligiera article, estas URLs clasifican por
+        // su bucket real en la auto-detección.
+        expect(kind('https://www.youtube.com/watch?v=abc')).toBe('youtube');
+        expect(kind('https://cdn.example.com/live/index.m3u8')).toBe('hls');
+        expect(kind('https://radio.example.com:8000/stream')).toBe('hls');
+    });
+
+    it('isArticleUrl acepta URLs de noticia y rechaza plataformas/streams', () => {
+        expect(isArticleUrl('https://elcomercial.com/nota/123')).toBe(true);
+        expect(isArticleUrl('https://www.lanacion.com.ar/economia/x')).toBe(true);
+
+        expect(isArticleUrl('https://www.youtube.com/watch?v=abc')).toBe(false);
+        expect(isArticleUrl('https://twitch.tv/canal')).toBe(false);
+        expect(isArticleUrl('https://kick.com/canal')).toBe(false);
+        expect(isArticleUrl('https://cdn.example.com/live/index.m3u8')).toBe(false);
+        expect(isArticleUrl('https://radio.example.com:8000/stream')).toBe(false);
+        expect(isArticleUrl('nota.txt')).toBe(false);
+        expect(isArticleUrl('')).toBe(false);
+    });
+});
+
 describe('metadata del registry', () => {
-    it('expone las cinco fuentes con sus capacidades', () => {
+    it('expone las seis fuentes con sus capacidades', () => {
         const byKind = new Map(STREAM_SOURCES.map((s) => [s.kind, s]));
 
         expect(byKind.get('youtube')).toMatchObject({ needsResolver: true, supportsLive: true });
@@ -76,6 +108,11 @@ describe('metadata del registry', () => {
         expect(byKind.get('kick')).toMatchObject({ needsResolver: true, supportsLive: true });
         expect(byKind.get('hls')).toMatchObject({ needsResolver: false, supportsLive: true });
         expect(byKind.get('upload')).toMatchObject({ needsResolver: false, supportsLive: false });
+        expect(byKind.get('article')).toMatchObject({
+            needsResolver: false,
+            supportsLive: false,
+            autoDetect: false,
+        });
     });
 
     it('devuelve la def del registry (misma instancia — fuente única de verdad)', () => {

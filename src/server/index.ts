@@ -6,7 +6,6 @@ import helmet from "helmet";
 import rateLimit from "express-rate-limit";
 import cookieParser from "cookie-parser";
 import * as dotenv from "dotenv";
-import multer from "multer";
 import path from "path";
 import fs from "fs";
 import { fileURLToPath } from "url";
@@ -16,10 +15,7 @@ dotenv.config();
 
 import { runMigrations } from "./db/migrate.js";
 
-import { registerMetaRoutes } from "./routes/meta.js";
-import { registerHistoryRoutes } from "./routes/history.js";
 import { registerSettingsRoutes } from "./routes/settings.js";
-import { registerGenerateRoutes } from "./routes/generate.js";
 import { registerAgentRoutes } from "./routes/agents.js";
 import { registerBrandingRoutes } from "./routes/branding.js";
 import { registerProgramRoutes } from "./routes/programs.js";
@@ -41,7 +37,6 @@ import { teamRouter } from "./routes/team.js";
 import { adminRouter } from "./routes/admin.js";
 import { featuresRouter } from "./routes/features.js";
 import { connectionsRouter } from "./routes/connections.js";
-import { imageEditRouter } from "./routes/imageEdit.js";
 import { personsRouter } from "./routes/persons.js";
 import { onboardingRouter } from "./routes/onboarding.js";
 import { editorialRouter } from "./routes/editorial.js";
@@ -66,6 +61,10 @@ import { initNotificationService } from "./services/notificationService.js";
 import { initLiveAlertsService } from "./services/liveAlertsService.js";
 import { initTransmissionService } from "./services/transmissionService.js";
 import { initLiveAnalysisRunner } from "./services/liveAnalysisRunner.js";
+import {
+  chatIngestionService,
+  initChatIngestionService,
+} from "./services/chatIngestionService.js";
 import { registerTransmissionSocketHandlers } from "./services/transmissionSocketService.js";
 import { disconnectDb } from "./db/index.js";
 import { registerAllFonts } from "./services/fontService.js";
@@ -82,7 +81,7 @@ const __dirname = dirname(__filename);
 const PROJECT_ROOT = path.resolve(__dirname, "..", "..");
 
 // ---------------------------------------------------------------------------
-// Transcription file setup
+// Output dir setup
 // ---------------------------------------------------------------------------
 const OUTPUT_DIR = path.join(PROJECT_ROOT, "output");
 
@@ -130,7 +129,6 @@ const io = new Server(httpServer, {
 // transmisión (PD-04). Sin token o con membresía caída → conexión rechazada.
 registerTransmissionSocketHandlers(io);
 
-const upload = multer({ dest: path.join(PROJECT_ROOT, "uploads") });
 const PORT = parseInt(process.env.PORT || "3001", 10);
 
 // ---------------------------------------------------------------------------
@@ -254,7 +252,6 @@ app.use("/api/team", teamRouter);
 app.use("/api/admin", adminRouter);
 app.use("/api/features", featuresRouter);
 app.use("/api/connections", connectionsRouter);
-app.use("/api/images", imageEditRouter);
 app.use("/api/persons", personsRouter);
 app.use("/api/onboarding", onboardingRouter);
 app.use("/api/editorial", editorialRouter);
@@ -283,6 +280,8 @@ app.use("/api/ai-usage", aiUsageRouter);
 // Initialize background services
 initNotificationService(io);
 initLiveAlertsService(io);
+// F1.5: emisión socket del chat en vivo (live_chat / live_chat_spike).
+initChatIngestionService(io);
 initTransmissionService(io);
 initLiveAnalysisRunner(io);
 
@@ -331,10 +330,7 @@ if (isWorkerRole(PROCESS_ROLE)) {
 // ---------------------------------------------------------------------------
 // Register route modules
 // ---------------------------------------------------------------------------
-registerMetaRoutes(app);
-registerHistoryRoutes(app, io);
 registerSettingsRoutes(app);
-registerGenerateRoutes(app, io, upload);
 registerAgentRoutes(app);
 registerBrandingRoutes(app);
 registerProgramRoutes(app);
@@ -349,6 +345,12 @@ registerClipRoutes(app);
 // ---------------------------------------------------------------------------
 async function gracefulShutdown(): Promise<void> {
   log.info("[Server] Cerrando servidor...");
+
+  // F1.1: detener la ingesta de chat en vivo — flushea la ventana abierta
+  // de stats antes de cerrar la DB. Best-effort, nunca bloquea el cierre.
+  await chatIngestionService.stopAll().catch((err) => {
+    log.error("[Server] Error deteniendo chat ingestion", { err });
+  });
 
   await disconnectDb();
 

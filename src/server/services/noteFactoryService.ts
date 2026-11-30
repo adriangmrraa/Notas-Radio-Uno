@@ -37,9 +37,37 @@
  * tests — TODA query filtra por `tenant_id`. `generate` es dep inyectable:
  * los tests usan un fake determinista, NUNCA el provider real.
  *
+ * F2.2 — camino único de generación de nota: `generateNote` lee
+ * `transmission_segments` + citas de CUALQUIER fuente (live_capture,
+ * vod_upload, manual, article — el segmento virtual de texto de F2.1 ya
+ * pobló las mismas tablas). Además absorbe los presets legacy de
+ * `newsService` (`TONE_PROMPTS`/`STRUCTURE_PROMPTS`, ahora en
+ * `lib/notePromptPresets`): el caller puede pedir `tone`/`structure` y la
+ * directiva entra al prompt como guía adicional — el rubro sigue siendo
+ * el contrato. Valores desconocidos se rechazan (no hay fallback
+ * silencioso como hacía el legacy).
+ *
+ * F2.4 — multiplicador de contenido integrado: cuando la nota quedó
+ * persistida corre `generateContentVariants` (contentMultiplierService —
+ * el service que el pipeline legacy invocaba; PF-09/networkVariantService
+ * es una línea distinta para /api/publications/:id/variants y no se toca)
+ * sobre la publication recién insertada — la misma etapa que el legacy
+ * hacía inline y que hoy también dispara POST /api/review/:id/generate-variants.
+ * `withVariants:false` la omite. El filtrado por `editorial.activeFormats`
+ * lo hace el propio multiplier (variantes no activas ⇒ vacías).
+ * Degradación honesta: si la IA falla la nota NO se rompe — queda íntegra
+ * con `contentVariants` null (regenerable por el endpoint de review) y
+ * `variantsError` expone el motivo.
+ *
+ * La `publications` insertada trae lo que el asset-ledger (PF-10) y los
+ * publish_jobs (PG-06) leen: `source='pipeline'`, `quotes` jsonb con las
+ * citas atribuidas usadas y el slot `contentVariants` (PF-09 lo llena
+ * después por UPDATE).
+ *
  * Errores de dominio como `AppError` con `code` — la ruta los mapea tal
  * cual: transmission_not_found (404), invalid_program (404),
- * invalid_format (422), no_content (422), invalid_model_response (502).
+ * invalid_format (422), invalid_tone (422), invalid_structure (422),
+ * no_content (422), invalid_model_response (502).
  */
 import { and, asc, eq } from 'drizzle-orm';
 
@@ -54,14 +82,26 @@ import type { PublicationSource } from '../db/schema/enums.js';
 import { AppError } from '../lib/errors.js';
 import { resolveAnalysisProvider } from '../lib/analysisProviders.js';
 import {
+    NOTE_STRUCTURE_KEYS,
+    NOTE_TONE_KEYS,
+    STRUCTURE_PROMPTS,
+    TONE_PROMPTS,
+} from '../lib/notePromptPresets.js';
+import {
     attributedQuotesService,
     type AttributedQuote,
 } from './attributedQuotesService.js';
 import {
     programBelongsToTenant,
     resolveEditorialPromptBlock,
+    type EditorialGenerationContext,
 } from './editorialPromptService.js';
-import type { AiUsageContext } from '../../shared/types.js';
+import type {
+    AiUsageContext,
+    ContentVariants,
+    ContentVariantsWithExtras,
+} from '../../shared/types.js';
+import type { PublicationAgentPatch } from './agentHookService.js';
 
 // ---------------------------------------------------------------------------
 // Rubros editoriales — una plantilla por rubro (puro, sin DB)
@@ -157,6 +197,12 @@ export interface InsertNotePublicationInput {
     quotes: AttributedQuote[];
     source: PublicationSource;
     status: string;
+    /**
+     * Slot de variantes multiplataforma (PF-09 las escribe después por
+     * UPDATE). La nota nace con `null` — el publish-job PG-06 lee la
+     * columna junto a `quotes`, el asset-ledger la indexa tal cual.
+     */
+    contentVariants?: ContentVariantsWithExtras | null;
 }
 
 /** Metadatos de la transmisión que el prompt expone como contexto. */
@@ -182,6 +228,15 @@ export interface NoteFactoryStore {
     ): Promise<NoteSegment[]>;
     /** Inserta la nota generada; devuelve la fila completa. */
     insertPublication(v: InsertNotePublicationInput): Promise<NotePublication>;
+    /**
+     * F2.4 — UPDATE de `contentVariants` sobre la nota insertada (el
+     * multiplicador escribe acá; mismo slot que PF-09/PG-06 leen).
+     */
+    updateContentVariants(
+        publicationId: string,
+        tenantId: string,
+        variants: ContentVariants,
+    ): Promise<void>;
 }
 
 /** Implementación drizzle — todas las queries filtran por tenant_id. */
@@ -237,9 +292,22 @@ export function createDrizzleNoteFactoryStore(
                     quotes: v.quotes,
                     source: v.source,
                     status: v.status,
+                    contentVariants: v.contentVariants ?? null,
                 })
                 .returning();
             return row;
+        },
+
+        async updateContentVariants(publicationId, tenantId, variants) {
+            await executor
+                .update(publications)
+                .set({ contentVariants: variants })
+                .where(
+                    and(
+                        eq(publications.id, publicationId),
+                        eq(publications.tenantId, tenantId),
+                    ),
+                );
         },
     };
 }
@@ -269,11 +337,21 @@ export interface BuildNotePromptInput {
     /** Bloque de línea editorial serializado (PC-06); "" ⇒ sin perfil. */
     editorialBlock?: string;
     transmissionMeta?: NoteTransmissionMeta;
+    /**
+     * F2.2 — presets legacy (`notePromptPresets`) que el caller puede
+     * pedir: `tone` inyecta la directiva de TONE_PROMPTS y `structure`
+     * la de STRUCTURE_PROMPTS, ambas como guía ADICIONAL tras las
+     * instrucciones del rubro (el template sigue mandando: label,
+     * includeQuotes, maxChars). Ya validadas contra sus keys.
+     */
+    tone?: string;
+    structure?: string;
 }
 
 /**
  * Prompt de generación de la nota, determinista: editorialBlock primero
- * (directriz principal del canal), luego las instrucciones del rubro, los
+ * (directriz principal del canal), luego las instrucciones del rubro, las
+ * directivas legacy de tono/estructura cuando el caller las pide, los
  * segmentos con su franja `mm:ss–mm:ss`, las citas atribuidas
  * `“texto” — Nombre` (sólo si el template las incluye) y el contrato de
  * salida JSON `{"title": "...", "body": "..."}`.
@@ -289,6 +367,13 @@ export function buildNotePrompt(input: BuildNotePromptInput): string {
     const metaLines = [
         meta?.status ? `- Estado de la transmisión: ${meta.status}` : null,
         meta?.programName ? `- Programa: ${meta.programName}` : null,
+    ].filter((l): l is string => l !== null);
+
+    const presetLines = [
+        input.tone ? `TONO: ${TONE_PROMPTS[input.tone]}` : null,
+        input.structure
+            ? `ESTRUCTURA (guía adicional): ${STRUCTURE_PROMPTS[input.structure]}`
+            : null,
     ].filter((l): l is string => l !== null);
 
     const segmentLines = input.segments.map((s) => {
@@ -315,6 +400,9 @@ export function buildNotePrompt(input: BuildNotePromptInput): string {
             template.instructions,
             ...(template.maxChars
                 ? [`Extensión máxima del cuerpo: ${template.maxChars} caracteres.`]
+                : []),
+            ...(presetLines.length
+                ? ['', 'DIRECTRICES ADICIONALES DEL PEDIDO:', ...presetLines]
                 : []),
             ...(metaLines.length
                 ? ['', 'CONTEXTO DE LA TRANSMISIÓN:', ...metaLines]
@@ -397,6 +485,24 @@ export interface GenerateNoteInput {
     /** Rubro pedido — validado contra RUBRO_TEMPLATES. */
     format: string;
     programId?: string | null;
+    /**
+     * F2.2 — presets legacy opcionales (`TONE_PROMPTS`/`STRUCTURE_PROMPTS`
+     * de `lib/notePromptPresets`). `structure` es una guía adicional: el
+     * rubro ya elige forma y contrato; si difiere de `format` el prompt
+     * lleva ambas directivas y la del rubro sigue primero. Valores
+     * desconocidos ⇒ `invalid_tone` / `invalid_structure` (422) — se
+     * rechaza el drift de config en vez del fallback silencioso del
+     * legacy (`formal`/`completa`).
+     */
+    tone?: string;
+    structure?: string;
+    /**
+     * F2.4 — correr el multiplicador de variantes multiplataforma sobre la
+     * publication recién insertada (default true, como el pipeline legacy
+     * que siempre multiplicaba antes de `pending_review`). `false` ⇒ la
+     * nota nace con `contentVariants` null y nada más corre.
+     */
+    withVariants?: boolean;
 }
 
 /**
@@ -408,6 +514,21 @@ export type NoteGenerateFn = (
     prompt: string,
     usageCtx?: AiUsageContext,
 ) => Promise<string>;
+
+/**
+ * F2.4 — la etapa multiplicadora: misma firma que `generateContentVariants`
+ * de contentMultiplierService. Recibe título+cuerpo de la nota ya
+ * persistida, el tono efectivo y el contexto editorial (`activeFormats`
+ * filtra qué variantes salen); devuelve el shape canonical
+ * `ContentVariants` que el service persiste en `publications.contentVariants`.
+ */
+export type NoteVariantsFn = (
+    title: string,
+    content: string,
+    tone: string,
+    editorial?: EditorialGenerationContext,
+    usageCtx?: AiUsageContext,
+) => Promise<ContentVariants>;
 
 export interface GenerateNoteDeps {
     store?: NoteFactoryStore;
@@ -424,13 +545,64 @@ export interface GenerateNoteDeps {
         tenantId: string,
         programId: string,
     ) => Promise<boolean>;
+    /**
+     * F2.4 — el multiplicador (default: `generateContentVariants` de
+     * contentMultiplierService, lazy como `defaultGenerate`). Los tests
+     * SIEMPRE inyectan un fake: nunca el provider real.
+     */
+    generateVariants?: NoteVariantsFn;
+    /**
+     * F2.4 — contexto editorial efectivo para el multiplicador
+     * (block + activeFormats + tone del perfil). Default:
+     * `resolveEditorialPromptContext` de editorialPromptService (lazy).
+     */
+    editorialContext?: (
+        tenantId: string,
+        programId: string | null,
+    ) => Promise<EditorialGenerationContext>;
+    /**
+     * F4.3 — hook `post_note`: los agentes custom del tenant editan el
+     * borrador `{title, content}` DESPUÉS del generate y ANTES del insert
+     * en `publications` (la nota nace ya corregida y el multiplicador de
+     * variantes deriva del texto final). Default: `runPublicationAgents`
+     * de `agentHookService` (lazy); `null` lo desactiva; los tests
+     * inyectan un fake determinista.
+     */
+    postNoteAgents?: PostNoteAgentsFn | null;
     now?: () => Date;
 }
+
+/**
+ * F4.3 — firma del hook post-nota. Devuelve el patch efectivo
+ * (`PublicationAgentPatch` de agentHookService): title/content finales +
+ * los agentes que aplicaron. `null` en el dep = hook apagado.
+ */
+export type PostNoteAgentsFn = (args: {
+    tenantId: string;
+    title: string;
+    content: string;
+    fields?: Record<string, unknown>;
+    usageCtx?: AiUsageContext;
+}) => Promise<PublicationAgentPatch>;
 
 export interface GenerateNoteResult {
     publication: NotePublication;
     segmentsUsed: number;
     quotesUsed: number;
+    /**
+     * F2.4 — las variantes persistidas en `publications.contentVariants`
+     * por el multiplicador (shape canonical). null ⇒ no corrió
+     * (`withVariants:false`) o falló — en ese caso `variantsError` trae
+     * el motivo.
+     */
+    variants: ContentVariants | null;
+    /** F2.4 — mensaje del fallo del multiplicador; null si corrió bien. */
+    variantsError: string | null;
+    /**
+     * F4.3 — nombres de los agentes `post_note` que corrieron ok sobre el
+     * borrador (vacío si el hook está apagado o sin agentes habilitados).
+     */
+    agentsApplied: string[];
     generatedAt: Date;
 }
 
@@ -447,6 +619,50 @@ const defaultGenerate: NoteGenerateFn = async (prompt, usageCtx) => {
 };
 
 /**
+ * `generateVariants` default (F2.4): `generateContentVariants` de
+ * contentMultiplierService — el multiplicador que el pipeline legacy
+ * invocaba (y que hoy también usa POST /api/review/:id/generate-variants).
+ * Import lazy — mismo criterio que `defaultGenerate`: los tests nunca
+ * llegan acá (siempre inyectan el fake).
+ */
+const defaultGenerateVariants: NoteVariantsFn = async (
+    title,
+    content,
+    tone,
+    editorial,
+    usageCtx,
+) => {
+    const { generateContentVariants } = await import(
+        './contentMultiplierService.js'
+    );
+    return generateContentVariants(title, content, tone, editorial, usageCtx);
+};
+
+/**
+ * `editorialContext` default (F2.4): `resolveEditorialPromptContext` — el
+ * resolvedor efectivo (tenant + override del programa) con degradación a
+ * contexto vacío. Lazy como `defaultGenerateVariants`.
+ */
+const defaultEditorialContext: NonNullable<
+    GenerateNoteDeps['editorialContext']
+> = async (tenantId, programId) => {
+    const { resolveEditorialPromptContext } = await import(
+        './editorialPromptService.js'
+    );
+    return resolveEditorialPromptContext(tenantId, programId);
+};
+
+/**
+ * `postNoteAgents` default (F4.3): `runPublicationAgents` de
+ * `agentHookService` — la cadena tenant-scoped de agentes `post_note`.
+ * Import lazy — mismo criterio que `defaultGenerate`/`defaultGenerateVariants`.
+ */
+const defaultPostNoteAgents: PostNoteAgentsFn = async (args) => {
+    const { runPublicationAgents } = await import('./agentHookService.js');
+    return runPublicationAgents('post_note', args);
+};
+
+/**
  * Genera la nota del rubro para una transmisión:
  *   formato → transmisión del tenant → programa válido → segmentos+citas
  *   en paralelo (sin segmentos ⇒ `no_content`, nunca nota vacía) → prompt
@@ -457,12 +673,31 @@ export async function generateNote(
     input: GenerateNoteInput,
     deps: GenerateNoteDeps = {},
 ): Promise<GenerateNoteResult> {
-    const template = RUBRO_TEMPLATES[input.format as NoteRubro];
+    // Object.hasOwn (no `in`): 'constructor'/'toString' heredan de
+    // Object.prototype — con `in` pasarían la validación y romperían el
+    // template lookup o inyectarían basura al prompt.
+    const template = Object.hasOwn(RUBRO_TEMPLATES, input.format)
+        ? RUBRO_TEMPLATES[input.format as NoteRubro]
+        : undefined;
     if (!template) {
         throw new AppError(
             `Rubro inválido: '${input.format}'. Válidos: ${NOTE_RUBROS.join(', ')}`,
             422,
             'invalid_format',
+        );
+    }
+    if (input.tone != null && !Object.hasOwn(TONE_PROMPTS, input.tone)) {
+        throw new AppError(
+            `Tono inválido: '${input.tone}'. Válidos: ${NOTE_TONE_KEYS.join(', ')}`,
+            422,
+            'invalid_tone',
+        );
+    }
+    if (input.structure != null && !Object.hasOwn(STRUCTURE_PROMPTS, input.structure)) {
+        throw new AppError(
+            `Estructura inválida: '${input.structure}'. Válidas: ${NOTE_STRUCTURE_KEYS.join(', ')}`,
+            422,
+            'invalid_structure',
         );
     }
 
@@ -474,6 +709,12 @@ export async function generateNote(
             attributedQuotesService.listAttributedQuotes(tenantId, transmissionId));
     const editorialBlock = deps.editorialBlock ?? resolveEditorialPromptBlock;
     const generate = deps.generate ?? defaultGenerate;
+    const generateVariants = deps.generateVariants ?? defaultGenerateVariants;
+    const editorialContext = deps.editorialContext ?? defaultEditorialContext;
+    const postNoteAgents =
+        deps.postNoteAgents === undefined
+            ? defaultPostNoteAgents
+            : deps.postNoteAgents;
     const now = deps.now ?? (() => new Date());
 
     const transmission = await store.getTransmission(
@@ -509,6 +750,8 @@ export async function generateNote(
         quotes,
         editorialBlock: block,
         transmissionMeta: { status: transmission.status },
+        tone: input.tone,
+        structure: input.structure,
     });
 
     const raw = await generate(prompt, {
@@ -516,12 +759,47 @@ export async function generateNote(
         transmissionId: input.transmissionId,
         feature: 'note-factory',
     });
-    const { title, body } = parseNoteResponse(raw);
+    const parsed = parseNoteResponse(raw);
 
     // "Citas usadas" = las que el modelo efectivamente vio en el prompt:
     // un template sin includeQuotes no las usó — publication.quotes y
     // quotesUsed cuentan la misma verdad.
     const usedQuotes = template.includeQuotes ? quotes : [];
+
+    // F4.3 — hook `post_note`: los agentes custom del tenant editan el
+    // borrador ya parseado ANTES del insert. Un fallo del hook deja la
+    // nota intacta (misma degradación honesta que el multiplicador).
+    let title = parsed.title;
+    let body = parsed.body;
+    let agentsApplied: string[] = [];
+    if (postNoteAgents) {
+        try {
+            const patch = await postNoteAgents({
+                tenantId: input.tenantId,
+                title,
+                content: body,
+                fields: {
+                    transmissionId: input.transmissionId,
+                    programId,
+                    format: template.key,
+                    quotes: usedQuotes,
+                },
+                usageCtx: {
+                    tenantId: input.tenantId,
+                    transmissionId: input.transmissionId,
+                    feature: 'pipeline-agent',
+                },
+            });
+            title = patch.title;
+            body = patch.content;
+            agentsApplied = patch.agentsApplied;
+        } catch (err) {
+            console.warn(
+                `[NoteFactory] hook post_note falló (la nota quedó intacta):`,
+                err instanceof Error ? err.message : err,
+            );
+        }
+    }
 
     const publication = await store.insertPublication({
         tenantId: input.tenantId,
@@ -530,12 +808,65 @@ export async function generateNote(
         quotes: usedQuotes,
         source: 'pipeline',
         status: 'pending_review',
+        // Slot explícito para PF-09 (network variants) y PG-06 (publish
+        // jobs): la nota nace sin variantes; el UPDATE posterior las
+        // escribe en esta misma columna.
+        contentVariants: null,
     });
+
+    // F2.4 — multiplicador de contenido (contentMultiplierService): corre
+    // sobre la publication recién insertada — la misma etapa que el
+    // pipeline legacy hacía inline. El contexto editorial efectivo
+    // (programId de la nota o de la transmisión) decide block + tono +
+    // activeFormats; el service filtra las variantes no activas.
+    // Degradación honesta del repo: si la IA falla la nota NO se rompe —
+    // queda con contentVariants=null, `variantsError` expone el motivo y
+    // la regeneración queda por POST /api/review/:id/generate-variants.
+    let variants: ContentVariants | null = null;
+    let variantsError: string | null = null;
+    if (input.withVariants !== false) {
+        try {
+            const editorial = await editorialContext(
+                input.tenantId,
+                programId ?? transmission.programId ?? null,
+            );
+            const generated = await generateVariants(
+                publication.title ?? '',
+                publication.content ?? '',
+                input.tone ?? editorial.tone ?? 'formal',
+                editorial,
+                {
+                    tenantId: input.tenantId,
+                    transmissionId: input.transmissionId,
+                    feature: 'variant-generate',
+                },
+            );
+            await store.updateContentVariants(
+                publication.id,
+                input.tenantId,
+                generated,
+            );
+            // La fila devuelta es el snapshot del .returning() del insert:
+            // sincronizar el slot para que result.publication no quede con
+            // contentVariants=null mientras `variants` viene fresco.
+            publication.contentVariants = generated;
+            variants = generated;
+        } catch (err) {
+            variantsError = err instanceof Error ? err.message : String(err);
+            console.warn(
+                `[NoteFactory] Multiplicador de variantes falló para ${publication.id} (la nota quedó íntegra):`,
+                variantsError,
+            );
+        }
+    }
 
     return {
         publication,
         segmentsUsed: segments.length,
         quotesUsed: usedQuotes.length,
+        variants,
+        variantsError,
+        agentsApplied,
         generatedAt: now(),
     };
 }

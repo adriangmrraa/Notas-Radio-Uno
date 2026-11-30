@@ -26,6 +26,15 @@ const JWT_EXPIRES_IN = '7d';
 const VERIFICATION_TOKEN_TTL_HOURS = 48;
 const RESET_TOKEN_TTL_HOURS = 1;
 
+/**
+ * Verificación de email por flag. Default `true` (comportamiento seguro para
+ * uso comercial). Con `EMAIL_VERIFICATION_REQUIRED=false` (modo test, sin
+ * mailing real): el registro crea la cuenta ya verificada/activa, el login
+ * no exige `isVerified` y las cuentas pendientes se auto-activan en su
+ * primer login exitoso.
+ */
+const emailVerificationRequired = () => process.env.EMAIL_VERIFICATION_REQUIRED !== 'false';
+
 // =============================================
 // REGISTRO
 // =============================================
@@ -51,10 +60,12 @@ export async function register(input: {
         slug = `${slug}-${Date.now().toString(36)}`;
     }
 
-    const verificationToken = crypto.randomUUID();
-    const tokenExpires = new Date(
-        Date.now() + VERIFICATION_TOKEN_TTL_HOURS * 60 * 60 * 1000
-    );
+    const isDev = process.env.NODE_ENV !== 'production';
+    const verificationRequired = !isDev && emailVerificationRequired();
+    const verificationToken = verificationRequired ? crypto.randomUUID() : null;
+    const tokenExpires = verificationRequired
+        ? new Date(Date.now() + VERIFICATION_TOKEN_TTL_HOURS * 60 * 60 * 1000)
+        : null;
 
     const result = await db.transaction(async (tx) => {
         const [tenant] = await tx.insert(tenants).values({
@@ -63,7 +74,6 @@ export async function register(input: {
             platformName: organizationName,
         }).returning();
 
-        const isDev = process.env.NODE_ENV !== 'production';
         const [user] = await tx.insert(users).values({
             email: normalizedEmail,
             passwordHash,
@@ -72,10 +82,10 @@ export async function register(input: {
             // `user_tenants`.
             tenantId: tenant.id,
             role: UserRole.owner,
-            status: isDev ? UserStatus.active : UserStatus.pending,
-            isVerified: isDev ? true : false,
-            verificationToken: isDev ? null : verificationToken,
-            verificationTokenExpiresAt: isDev ? null : tokenExpires,
+            status: verificationRequired ? UserStatus.pending : UserStatus.active,
+            isVerified: !verificationRequired,
+            verificationToken,
+            verificationTokenExpiresAt: tokenExpires,
         }).returning();
 
         await tx.update(tenants)
@@ -104,7 +114,9 @@ export async function register(input: {
         console.error('[Auth] No se pudo iniciar el trial:', err);
     });
 
-    sendVerificationEmail(normalizedEmail, fullName, result.verificationToken, { tenantId: result.tenantId }).catch(console.error);
+    if (verificationRequired && result.verificationToken) {
+        sendVerificationEmail(normalizedEmail, fullName, result.verificationToken, { tenantId: result.tenantId }).catch(console.error);
+    }
 
     await recordAuditEvent({
         action: AUDIT_ACTIONS.REGISTER,
@@ -116,7 +128,11 @@ export async function register(input: {
         entityId: result.tenantId,
     });
 
-    return { message: 'Cuenta creada. Revisa tu email para verificar tu cuenta.' };
+    return {
+        message: verificationRequired
+            ? 'Cuenta creada. Revisa tu email para verificar tu cuenta.'
+            : 'Cuenta creada. Ya puedes iniciar sesion.',
+    };
 }
 
 // =============================================
@@ -201,11 +217,20 @@ export async function login(
         throw new AppError('Tu cuenta esta suspendida. Contacta soporte.', 403);
     }
 
-    if (!user.isVerified) {
+    const verificationRequired = emailVerificationRequired();
+    if (verificationRequired && !user.isVerified) {
         throw new AppError(
             'Debes verificar tu email antes de iniciar sesion.',
             403, 'EMAIL_NOT_VERIFIED'
         );
+    }
+
+    // Modo test (EMAIL_VERIFICATION_REQUIRED=false): las cuentas pendientes se
+    // auto-activan en el primer login exitoso.
+    if (!verificationRequired && (!user.isVerified || user.status === UserStatus.pending)) {
+        await db.update(users)
+            .set({ isVerified: true, status: UserStatus.active })
+            .where(eq(users.id, user.id));
     }
 
     // Multi-tenant (B-2): el tenant activo es el último usado y operable; el

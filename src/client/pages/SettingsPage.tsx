@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
-import { Settings, Save, Key, Webhook, Users, Building2, CheckCircle, Shield, Palette, Upload, Trash2, ImageOff, Bell, Send } from 'lucide-react';
+import { Settings, Save, Key, Webhook, Users, Building2, CheckCircle, Shield, Palette, Upload, Trash2, ImageOff, Bell, Send, Bot } from 'lucide-react';
 import { TeamSettings } from '../components/team/TeamSettings';
 import { useApi } from '../hooks/useApi';
 import { useAsyncData } from '../hooks/useAsyncData';
@@ -8,6 +8,7 @@ import { classifyError, type AsyncError } from '../lib/errors';
 import { useAuth } from '../contexts/AuthContext';
 import { AlertKeywordsSettings } from '../components/alerts/AlertKeywordsSettings';
 import { AutoPublishSettings } from '../components/AutoPublishSettings';
+import { AgentsSettings } from '../components/settings/AgentsSettings';
 
 interface BrandingData {
     platformName: string;
@@ -47,8 +48,8 @@ const DEFAULT_TEMPLATES: TemplateOption[] = [
 export function SettingsPage() {
     const { fetchApi } = useApi();
     const { user } = useAuth();
-    const [activeTab, setActiveTab] = useState<'general' | 'webhooks' | 'apikeys' | 'team' | 'branding' | 'alertas' | 'autopublish'>('general');
-    const [webhooks, setWebhooks] = useState({ webhook_pipeline: '', webhook_nuevo_boton: '', webhook_viejo_boton: '', webhook_tercer_boton: '' });
+    const [activeTab, setActiveTab] = useState<'general' | 'webhooks' | 'apikeys' | 'team' | 'branding' | 'alertas' | 'autopublish' | 'agentes'>('general');
+    const [webhooks, setWebhooks] = useState<Record<string, string>>({ webhook_pipeline: '' });
     const [saving, setSaving] = useState(false);
     const [saved, setSaved] = useState(false);
     const [saveError, setSaveError] = useState('');
@@ -196,6 +197,7 @@ export function SettingsPage() {
         { key: 'webhooks' as const, label: 'Webhooks', icon: Webhook },
         { key: 'alertas' as const, label: 'Alertas', icon: Bell },
         { key: 'autopublish' as const, label: 'Auto-publicación', icon: Send },
+        { key: 'agentes' as const, label: 'Agentes', icon: Bot },
         { key: 'apikeys' as const, label: 'API Keys', icon: Key },
         { key: 'team' as const, label: 'Equipo', icon: Users },
     ];
@@ -485,6 +487,20 @@ export function SettingsPage() {
                             Elegí cuándo y a qué plataformas se publica automáticamente el contenido aprobado. Podés definir una config global y una por programa.
                         </p>
                         <AutoPublishSettings />
+                    </div>
+                )}
+
+                {/* Agentes del pipeline */}
+                {activeTab === 'agentes' && (
+                    <div className="glass-card-static p-6">
+                        <h3 className="text-sm font-semibold text-white/70 mb-1 flex items-center gap-2">
+                            <Bot className="w-4 h-4 text-cyan-400" />
+                            Agentes del pipeline
+                        </h3>
+                        <p className="text-xs text-white/30 mb-5">
+                            Agentes custom que corren en los hook points del pipeline unificado: post-análisis, post-nota y pre-publicación.
+                        </p>
+                        <AgentsSettings />
                     </div>
                 )}
 

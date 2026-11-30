@@ -213,6 +213,9 @@ import {
     type MemoryAssetState,
 } from './helpers/memoryAssetsStore';
 import type { AssetStore } from '../src/server/services/assetsService';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 
 const T_A = 'tenant-a';
 const T_B = 'tenant-b';
@@ -365,6 +368,7 @@ describe('syncAssets', () => {
             note: 0,
             flyer: 0,
             post: 0,
+            image: 0,
         });
 
         const assets = await listAssets({ tenantId: T_A }, { store });
@@ -836,6 +840,7 @@ describe('API /api/assets', () => {
             note: 1,
             flyer: 2,
             post: 0,
+            image: 0,
         });
         // Segunda corrida: mismos counts, sin duplicar.
         const res2 = await postJson('/api/assets/sync', {}, T_A);
@@ -1017,5 +1022,368 @@ describe('API /api/assets', () => {
                 )
             ).status,
         ).toBe(400);
+    });
+});
+
+// ─── F3.3 — endpoints de imagen (upload / regenerate-image / choose-image) ────
+//
+// Upload real a un tmpdir inyectado (uploadOutputDir) — el binario es un
+// PNG mínimo por magic bytes: sniffImageExt y imagePathFromPayload leen
+// los bytes reales, el test no simula el filesystem para eso. resolveImage
+// y updatePublicationContent se inyectan (sin resolver ni Neon).
+
+const PNG_BYTES = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+
+const fakeResolved = (overrides: Record<string, unknown> = {}) => ({
+    source: 'ai' as const,
+    path: '/tmp/resolved-new.png',
+    publicPath: '/output/resolved-new.png',
+    model: 'test-model',
+    assetLedgerId: '00000000-0000-4000-8000-0000000000e1',
+    attempts: [],
+    resolvedAt: new Date(),
+    ...overrides,
+});
+
+describe('F3.3 image endpoints', () => {
+    let server: Server;
+    let baseUrl: string;
+    let state: MemoryAssetState;
+    let uploadDir: string;
+
+    const postJson = (p: string, body: unknown, tenant = T_A) =>
+        fetch(`${baseUrl}${p}`, {
+            method: 'POST',
+            headers: {
+                'content-type': 'application/json',
+                'x-test-tenant': tenant,
+            },
+            body: JSON.stringify(body),
+        });
+    const postForm = (p: string, form: FormData, tenant = T_A) =>
+        fetch(`${baseUrl}${p}`, {
+            method: 'POST',
+            headers: { 'x-test-tenant': tenant },
+            body: form,
+        });
+    const pngForm = (bytes: Buffer = PNG_BYTES, name = 'foto.png') => {
+        const form = new FormData();
+        form.append('file', new Blob([bytes], { type: 'image/png' }), name);
+        return form;
+    };
+
+    beforeEach(async () => {
+        const memory = createMemoryAssetsStore();
+        state = memory.state;
+        assetsRouteDeps.store = memory.store;
+        uploadDir = fs.mkdtempSync(path.join(os.tmpdir(), 'assets-upload-'));
+        assetsAiRouteDeps.uploadOutputDir = uploadDir;
+
+        const app = express();
+        app.use(express.json());
+        app.use('/api/assets', assetsRouter);
+        server = await new Promise<Server>((resolve) => {
+            const s = app.listen(0, () => resolve(s));
+        });
+        baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    });
+
+    afterEach(async () => {
+        assetsRouteDeps.store = undefined;
+        Object.assign(assetsAiRouteDeps, {
+            proposeText: undefined,
+            enqueueClipReprocess: undefined,
+            regenerateImage: undefined,
+            getClip: undefined,
+            updatePublicationContent: undefined,
+            resolveImage: undefined,
+            uploadOutputDir: undefined,
+            uploadNewId: undefined,
+            getPublication: undefined,
+            addEditHistory: undefined,
+        });
+        vi.restoreAllMocks();
+        server.closeAllConnections();
+        await new Promise<void>((resolve) => server.close(() => resolve()));
+        fs.rmSync(uploadDir, { recursive: true, force: true });
+    });
+
+    // ── POST /upload-image ────────────────────────────────────────────
+
+    it('upload-image persiste el archivo y registra el asset kind=image draft del tenant', async () => {
+        const res = await postForm('/api/assets/upload-image', pngForm());
+        expect(res.status).toBe(201);
+        const { asset } = await res.json();
+        expect(asset.kind).toBe('image');
+        expect(asset.status).toBe('draft');
+        expect(asset.sourceTable).toBe('assets');
+        expect(asset.tenantId).toBe(T_A);
+        expect(asset.refId).toMatch(UUID_RE);
+        expect(asset.payload.imageSource).toBe('upload');
+        // El archivo quedó persistido en el dir inyectado y es servible.
+        const savedPath = asset.payload.imagePath as string;
+        expect(savedPath.startsWith(uploadDir)).toBe(true);
+        expect(fs.existsSync(savedPath)).toBe(true);
+        expect(asset.payload.publicPath).toBe(`/output/${path.basename(savedPath)}`);
+    });
+
+    it('upload-image es idempotente por contenido y aislado por tenant', async () => {
+        expect((await postForm('/api/assets/upload-image', pngForm())).status).toBe(201);
+        // Mismo archivo, mismo tenant → la UNIQUE cae en la misma fila.
+        expect((await postForm('/api/assets/upload-image', pngForm())).status).toBe(201);
+        expect(state.assets.filter((a) => a.kind === 'image')).toHaveLength(1);
+        // Mismo archivo, OTRO tenant → fila propia (la UNIQUE incluye tenant).
+        expect((await postForm('/api/assets/upload-image', pngForm(), T_B)).status).toBe(201);
+        const all = state.assets.filter((a) => a.kind === 'image');
+        expect(all).toHaveLength(2);
+        expect(all.map((a) => a.tenantId).sort()).toEqual([T_A, T_B]);
+    });
+
+    it('upload-image valida: sin archivo 400, no-imagen 400, sin auth 401', async () => {
+        const emptyForm = new FormData();
+        expect((await postForm('/api/assets/upload-image', emptyForm)).status).toBe(400);
+        // Mimetype image/* pero bytes de texto — el sniff lo rechaza.
+        expect(
+            (await postForm('/api/assets/upload-image', pngForm(Buffer.from('no soy una imagen')))).status,
+        ).toBe(400);
+        // Sin header de tenant el fake auth devuelve 401.
+        const res = await fetch(`${baseUrl}/api/assets/upload-image`, {
+            method: 'POST',
+            body: pngForm(),
+        });
+        expect(res.status).toBe(401);
+        expect(state.assets.filter((a) => a.kind === 'image')).toHaveLength(0);
+    });
+
+    // ── POST /:id/regenerate-image ────────────────────────────────────
+
+    it('regenerate-image en note resuelve y escribe imagePath/imageUrl en la publicación', async () => {
+        seedAssetPublication(state, {
+            id: PUB_1,
+            tenantId: T_A,
+            title: 'Nota con foto',
+            content: 'Cuerpo de la nota.',
+        });
+        await syncAssets({ tenantId: T_A }, { store: assetsRouteDeps.store });
+        const note = state.assets.find((a) => a.kind === 'note')!;
+
+        const resolveImage = vi.fn(async () => fakeResolved());
+        const updatePub = vi.fn(async () => ({}));
+        const addHistory = vi.fn(async () => ({}));
+        assetsAiRouteDeps.resolveImage = resolveImage as never;
+        assetsAiRouteDeps.updatePublicationContent = updatePub;
+        assetsAiRouteDeps.getPublication = async () => ({ id: PUB_1 });
+        assetsAiRouteDeps.addEditHistory = addHistory;
+
+        const res = await postJson(`/api/assets/${note.id}/regenerate-image`, {});
+        expect(res.status).toBe(202);
+        const json = await res.json();
+        expect(json.source).toBe('ai');
+        expect(json.publicPath).toBe('/output/resolved-new.png');
+        // El resolver corrió con el contexto de la publicación (refId).
+        // Una nota NO salta etapas — el pool aprobado es fuente legítima.
+        expect(resolveImage).toHaveBeenCalledWith(
+            expect.objectContaining({
+                tenantId: T_A,
+                publicationId: PUB_1,
+                title: 'Nota con foto',
+                content: 'Cuerpo de la nota.',
+            }),
+        );
+        expect((resolveImage.mock.calls[0][0] as { skipStages?: string[] }).skipStages).toBeUndefined();
+        // Write-through a la fila fuente: lo que ReviewPage muestra.
+        expect(updatePub).toHaveBeenCalledWith(PUB_1, T_A, {
+            imagePath: '/tmp/resolved-new.png',
+            imageUrl: '/output/resolved-new.png',
+        });
+        // El swap quedó registrado en el historial de edición.
+        expect(addHistory).toHaveBeenCalledWith(
+            PUB_1,
+            T_A,
+            expect.objectContaining({ action: 'image_edit' }),
+        );
+    });
+
+    it('regenerate-image en image mergea el payload y propaga a la publicación si cuelga de una', async () => {
+        const imageAsset = await assetsRouteDeps.store!.upsertAsset({
+            tenantId: T_A,
+            kind: 'image',
+            sourceTable: 'assets',
+            refId: '00000000-0000-4000-8000-0000000000f2',
+            status: 'approved',
+            payload: {
+                imagePath: '/tmp/viejo.png',
+                publicPath: '/output/viejo.png',
+                imageSource: 'upload',
+                publicationId: PUB_1,
+            },
+        });
+        const resolveImage = vi.fn(async () => fakeResolved({ source: 'web', sourceUrl: 'https://img.example/x.png' }));
+        const updatePub = vi.fn(async () => ({}));
+        const addHistory = vi.fn(async () => ({}));
+        assetsAiRouteDeps.resolveImage = resolveImage as never;
+        assetsAiRouteDeps.updatePublicationContent = updatePub;
+        assetsAiRouteDeps.addEditHistory = addHistory;
+
+        const res = await postJson(`/api/assets/${imageAsset.id}/regenerate-image`, {});
+        expect(res.status).toBe(202);
+        // M1: self-regeneration salta la etapa 'asset' — producir imagen
+        // nueva, no re-elegir aprobados (self = no-op, otro = swap).
+        expect((resolveImage.mock.calls[0][0] as { skipStages?: string[] }).skipStages).toEqual(['asset']);
+        // El payload mergea el archivo nuevo y preserva publicationId.
+        const row = state.assets.find((a) => a.id === imageAsset.id)!;
+        expect(row.payload.imagePath).toBe('/tmp/resolved-new.png');
+        expect(row.payload.publicPath).toBe('/output/resolved-new.png');
+        expect(row.payload.imageSource).toBe('web');
+        expect(row.payload.sourceUrl).toBe('https://img.example/x.png');
+        expect(row.payload.publicationId).toBe(PUB_1);
+        // Cuelga de publicación → write-through + entrada de historial.
+        expect(updatePub).toHaveBeenCalledWith(PUB_1, T_A, {
+            imagePath: '/tmp/resolved-new.png',
+            imageUrl: '/output/resolved-new.png',
+        });
+        expect(addHistory).toHaveBeenCalledWith(
+            PUB_1,
+            T_A,
+            expect.objectContaining({ action: 'image_edit' }),
+        );
+    });
+
+    it('regenerate-image rechaza kinds sin imagen y es tenant-safe', async () => {
+        seedAssetClip(state, { id: CLIP_1, tenantId: T_A });
+        await syncAssets({ tenantId: T_A }, { store: assetsRouteDeps.store });
+        const clip = state.assets.find((a) => a.kind === 'clip')!;
+        const imageAsset = await assetsRouteDeps.store!.upsertAsset({
+            tenantId: T_A,
+            kind: 'image',
+            sourceTable: 'assets',
+            refId: '00000000-0000-4000-8000-0000000000f3',
+            status: 'draft',
+        });
+        assetsAiRouteDeps.resolveImage = vi.fn(async () => fakeResolved()) as never;
+
+        // 422: clip no admite regeneración de imagen.
+        expect((await postJson(`/api/assets/${clip.id}/regenerate-image`, {})).status).toBe(422);
+        // 404: asset ajeno (sin leak).
+        expect((await postJson(`/api/assets/${imageAsset.id}/regenerate-image`, {}, T_B)).status).toBe(404);
+        // 400: id no-uuid.
+        expect((await postJson('/api/assets/no-uuid/regenerate-image', {})).status).toBe(400);
+    });
+
+    it('regenerate-image en note falla 404 si la publicación no existe — ANTES de resolver', async () => {
+        seedAssetPublication(state, { id: PUB_1, tenantId: T_A });
+        await syncAssets({ tenantId: T_A }, { store: assetsRouteDeps.store });
+        const note = state.assets.find((a) => a.kind === 'note')!;
+        const resolveImage = vi.fn(async () => fakeResolved());
+        assetsAiRouteDeps.resolveImage = resolveImage as never;
+        assetsAiRouteDeps.getPublication = async () => null;
+
+        const res = await postJson(`/api/assets/${note.id}/regenerate-image`, {});
+        expect(res.status).toBe(404);
+        expect((await res.json()).code).toBe('publication_not_found');
+        // M3: la cadena NO corrió — sin gasto de provider ni archivos huérfanos.
+        expect(resolveImage).not.toHaveBeenCalled();
+    });
+
+    // ── POST /:id/choose-image ────────────────────────────────────────
+
+    it('choose-image asigna un asset image aprobado a la publicación', async () => {
+        // El path debe ser un raster REAL: imagePathFromPayload lee el
+        // archivo — se escribe el PNG mínimo en el tmpdir del test.
+        const realPath = path.join(uploadDir, 'real.png');
+        fs.writeFileSync(realPath, PNG_BYTES);
+        const imageAsset = await assetsRouteDeps.store!.upsertAsset({
+            tenantId: T_A,
+            kind: 'image',
+            sourceTable: 'assets',
+            refId: '00000000-0000-4000-8000-0000000000f4',
+            status: 'approved',
+            payload: { imagePath: realPath, publicPath: '/output/real.png' },
+        });
+        const updatePub = vi.fn(async () => ({ id: PUB_1 }));
+        const addHistory = vi.fn(async () => ({}));
+        assetsAiRouteDeps.updatePublicationContent = updatePub;
+        assetsAiRouteDeps.addEditHistory = addHistory;
+
+        const res = await postJson(`/api/assets/${imageAsset.id}/choose-image`, {
+            publicationId: PUB_1,
+        });
+        expect(res.status).toBe(200);
+        expect((await res.json()).publication.id).toBe(PUB_1);
+        expect(updatePub).toHaveBeenCalledWith(PUB_1, T_A, {
+            imagePath: realPath,
+            imageUrl: '/output/real.png',
+        });
+        // El swap quedó registrado en el historial de la publicación.
+        expect(addHistory).toHaveBeenCalledWith(
+            PUB_1,
+            T_A,
+            expect.objectContaining({ action: 'image_edit' }),
+        );
+    });
+
+    it('choose-image valida kind, imagen usable, publicación y tenant', async () => {
+        seedAssetPublication(state, { id: PUB_1, tenantId: T_A });
+        await syncAssets({ tenantId: T_A }, { store: assetsRouteDeps.store });
+        const note = state.assets.find((a) => a.kind === 'note')!;
+        const brokenImage = await assetsRouteDeps.store!.upsertAsset({
+            tenantId: T_A,
+            kind: 'image',
+            sourceTable: 'assets',
+            refId: '00000000-0000-4000-8000-0000000000f5',
+            status: 'approved',
+            payload: { imagePath: path.join(uploadDir, 'no-existe.png') },
+        });
+        const realPath = path.join(uploadDir, 'real.png');
+        fs.writeFileSync(realPath, PNG_BYTES);
+        const goodImage = await assetsRouteDeps.store!.upsertAsset({
+            tenantId: T_A,
+            kind: 'image',
+            sourceTable: 'assets',
+            refId: '00000000-0000-4000-8000-0000000000f6',
+            status: 'approved',
+            payload: { imagePath: realPath },
+        });
+
+        // 400: body sin publicationId / malformado.
+        expect((await postJson(`/api/assets/${goodImage.id}/choose-image`, {})).status).toBe(400);
+        expect(
+            (await postJson(`/api/assets/${goodImage.id}/choose-image`, { publicationId: 'no-uuid' })).status,
+        ).toBe(400);
+        // 422: el asset no es kind='image'.
+        expect(
+            (await postJson(`/api/assets/${note.id}/choose-image`, { publicationId: PUB_1 })).status,
+        ).toBe(422);
+        // 422: kind='image' pero todavía en draft (image_not_approved).
+        const draftImage = await assetsRouteDeps.store!.upsertAsset({
+            tenantId: T_A,
+            kind: 'image',
+            sourceTable: 'assets',
+            refId: '00000000-0000-4000-8000-0000000000f7',
+            status: 'draft',
+            payload: { imagePath: realPath },
+        });
+        const draftRes = await postJson(`/api/assets/${draftImage.id}/choose-image`, {
+            publicationId: PUB_1,
+        });
+        expect(draftRes.status).toBe(422);
+        expect((await draftRes.json()).code).toBe('image_not_approved');
+        // 422: kind='image' pero el archivo no es usable (image_not_usable).
+        const unusable = await postJson(`/api/assets/${brokenImage.id}/choose-image`, {
+            publicationId: PUB_1,
+        });
+        expect(unusable.status).toBe(422);
+        expect((await unusable.json()).code).toBe('image_not_usable');
+        // 404: publicación inexistente/ajena (update devuelve null).
+        assetsAiRouteDeps.updatePublicationContent = async () => null;
+        const missing = await postJson(`/api/assets/${goodImage.id}/choose-image`, {
+            publicationId: PUB_1,
+        });
+        expect(missing.status).toBe(404);
+        // 404: asset ajeno.
+        const foreign = await postJson(`/api/assets/${goodImage.id}/choose-image`, {
+            publicationId: PUB_1,
+        }, T_B);
+        expect(foreign.status).toBe(404);
     });
 });

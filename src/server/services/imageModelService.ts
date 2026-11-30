@@ -1,13 +1,17 @@
 /**
  * imageModelService — generación de imágenes multi-modelo con provider
- * seleccionable por tenant + fallback (PF-08, decisión D de la épica).
+ * seleccionable por tenant + fallback (PF-08, decisión D de la épica;
+ * registry final en F3.2).
  *
- * Registry `IMAGE_MODEL_REGISTRY` con los 6 providers del brief: gemini y
- * grok portan los patrones HTTP que ya existen inline en
- * `pipelineService.generateAIBackground` (~líneas 1340/1433); gpt-image,
- * ideogram, flux y recraft quedan en el registry como contrato — su
- * `callImageModel` tira `model_not_implemented` hasta que lleguen sus API
- * keys (y de todos modos la chain los salta por no estar configurados).
+ * `IMAGE_MODEL_REGISTRY` refleja lo que producción puede resolver HOY —
+ * los 3 providers con API keys reales y HTTP implementado:
+ *   - gemini   (GEMINI_API_KEY)  — único con reference images,
+ *   - grok     (XAI_API_KEY)     — xAI images/generations b64_json,
+ *   - gpt-image(OPENAI_API_KEY)  — OpenAI /v1/images/generations, F3.2.
+ * ideogram/flux/recraft NO están acá: sin keys en producción un def
+ * activo sería ruido — quedan en `PLANNED_IMAGE_PROVIDERS` para cuando
+ * lleguen. Garantía del dispatcher: NINGÚN def del registry activo tira
+ * `model_not_implemented` — el 501 sólo existe para ids fabricados.
  *
  * Resolución del modelo efectivo (`resolveModelChain`, pura):
  *   1) `requestedModel` del caller si está configurado,
@@ -63,9 +67,10 @@ export interface ImageModelDef {
 }
 
 /**
- * Registry de modelos de imagen — orden = preferencia de fallback cuando
- * ni el request ni el tenant eligen (gemini primero: es el único que soporta
- * reference images, y después el orden del brief).
+ * Registry de modelos de imagen ACTIVOS — orden = preferencia de fallback
+ * cuando ni el request ni el tenant eligen (gemini primero: es el único
+ * que soporta reference images, después el resto).
+ * Sólo providers con implementación HTTP real Y keys en producción.
  */
 export const IMAGE_MODEL_REGISTRY: readonly ImageModelDef[] = [
     {
@@ -92,13 +97,21 @@ export const IMAGE_MODEL_REGISTRY: readonly ImageModelDef[] = [
         modelEnvKey: 'OPENAI_IMAGE_MODEL',
         supportsReferenceImages: false,
     },
+] as const;
+
+/**
+ * Providers PLANIFICADOS — sin keys en producción, sin implementación.
+ * No están en `IMAGE_MODEL_REGISTRY`: nunca resuelven ni generan. Cuando
+ * lleguen sus API keys se promueven al registry con su `call*Image`.
+ */
+export const PLANNED_IMAGE_PROVIDERS = [
     {
         id: 'ideogram',
         label: 'Ideogram',
         envKeys: ['IDEOGRAM_API_KEY'],
         defaultModel: 'ideogram-v3',
         modelEnvKey: 'IDEOGRAM_IMAGE_MODEL',
-        supportsReferenceImages: false,
+        status: 'planned',
     },
     {
         id: 'flux',
@@ -106,7 +119,7 @@ export const IMAGE_MODEL_REGISTRY: readonly ImageModelDef[] = [
         envKeys: ['BFL_API_KEY'],
         defaultModel: 'flux-1.1-pro',
         modelEnvKey: 'BFL_IMAGE_MODEL',
-        supportsReferenceImages: false,
+        status: 'planned',
     },
     {
         id: 'recraft',
@@ -114,7 +127,7 @@ export const IMAGE_MODEL_REGISTRY: readonly ImageModelDef[] = [
         envKeys: ['RECRAFT_API_KEY'],
         defaultModel: 'recraft-v3',
         modelEnvKey: 'RECRAFT_IMAGE_MODEL',
-        supportsReferenceImages: false,
+        status: 'planned',
     },
 ] as const;
 
@@ -174,8 +187,9 @@ export function resolveModelChain(
 }
 
 // ---------------------------------------------------------------------------
-// callImageModel — HTTP real SOLO para gemini y grok (patrones portados de
-// pipelineService); el resto de ids ⇒ `model_not_implemented`.
+// callImageModel — HTTP real para TODOS los defs del registry activo
+// (gemini/grok portados de pipelineService; gpt-image implementado en F3.2).
+// `model_not_implemented` sólo queda para ids que NO están en el registry.
 // ---------------------------------------------------------------------------
 
 export interface CallImageModelArgs {
@@ -290,25 +304,135 @@ async function callGrokImage(args: CallImageModelArgs): Promise<Buffer> {
     return Buffer.from(imageData.b64_json, 'base64');
 }
 
+// ─── gpt-image (F3.2) ────────────────────────────────────────────────────────
+
+const OPENAI_IMAGES_API = 'https://api.openai.com/v1/images/generations';
+
+/** gpt-image-1 suele tardar más que grok/gemini — timeout holgado. */
+const GPT_IMAGE_TIMEOUT_MS = 120_000;
+
 /**
- * Dispatcher real por `def.id`. Implementaciones de verdad SOLO para
- * `gemini` y `grok` (los patrones que ya existen en el pipeline viejo);
- * `gpt-image`/`ideogram`/`flux`/`recraft` tiran `model_not_implemented` —
- * sus defs quedan en el registry para cuando lleguen las API keys.
+ * Transport HTTP inyectable (mismo patrón que `axiosGet` en
+ * articleImageService): la firma mínima de `axios.post` que consume
+ * `callGptImage`. Tests SIEMPRE pasan un fake — nunca red.
+ */
+export type HttpPost = (
+    url: string,
+    body: unknown,
+    config: { headers: Record<string, string>; timeout: number },
+) => Promise<{ data: unknown }>;
+
+interface GptImageResponse {
+    data?: Array<{ b64_json?: string; url?: string }>;
+}
+
+/**
+ * Traduce el error de OpenAI a un mensaje honesto y SEGURO: la API key
+ * nunca viaja en el mensaje (va en el header Authorization y axios no la
+ * incluye en `err.message`, pero igual acá nunca se concatena el body
+ * completo — sólo `error.message` de la API).
+ */
+function gptImageError(err: unknown): Error {
+    if (axios.isAxiosError(err)) {
+        if (err.code === 'ECONNABORTED' || err.code === 'ETIMEDOUT') {
+            return new Error(
+                `gpt-image: timeout tras ${GPT_IMAGE_TIMEOUT_MS / 1000}s`,
+            );
+        }
+        const status = err.response?.status;
+        const apiMsg = (
+            err.response?.data as
+                | { error?: { message?: string } }
+                | undefined
+        )?.error?.message;
+        if (status === 401 || status === 403) {
+            return new Error(`gpt-image: credenciales rechazadas (HTTP ${status})`);
+        }
+        if (status === 429) {
+            return new Error('gpt-image: rate limit (HTTP 429)');
+        }
+        if (status !== undefined) {
+            return new Error(
+                `gpt-image: HTTP ${status}${apiMsg ? `: ${apiMsg}` : ''}`,
+            );
+        }
+        return new Error(`gpt-image: sin respuesta (${err.message})`);
+    }
+    return err instanceof Error ? err : new Error(String(err));
+}
+
+/**
+ * OpenAI Images API — `POST /v1/images/generations` con `gpt-image-1`.
+ * gpt-image-1 SIEMPRE devuelve `b64_json` (el parámetro `response_format`
+ * sólo existe en dall-e-2/3 — pedirlo acá daría 400). Text-only: ignora
+ * `referenceImages` (la chain ya lo filtra cuando hacen falta).
+ * `size` fijo 1024x1024, coherente con el 1:1 del resto del pipeline.
+ */
+export async function callGptImage(
+    args: CallImageModelArgs,
+    post: HttpPost = (url, body, config) => axios.post(url, body, config),
+): Promise<Buffer> {
+    await limiters.imageGen.acquire();
+    try {
+        const response = await post(
+            OPENAI_IMAGES_API,
+            {
+                model: args.model,
+                prompt: args.prompt,
+                n: 1,
+                size: '1024x1024',
+            },
+            {
+                headers: {
+                    Authorization: `Bearer ${args.apiKey}`,
+                    'Content-Type': 'application/json',
+                },
+                timeout: GPT_IMAGE_TIMEOUT_MS,
+            },
+        );
+        const imageData = (response.data as GptImageResponse)?.data?.[0];
+        if (!imageData?.b64_json) {
+            throw new Error('gpt-image: respuesta sin imagen');
+        }
+        return Buffer.from(imageData.b64_json, 'base64');
+    } catch (err) {
+        throw gptImageError(err);
+    }
+}
+
+/** Implementación HTTP por def.id — garantiza que TODO def activo resuelve. */
+const MODEL_CALLS: Record<
+    string,
+    (args: CallImageModelArgs) => Promise<Buffer>
+> = {
+    gemini: callGeminiImage,
+    grok: callGrokImage,
+    'gpt-image': (args) => callGptImage(args),
+};
+
+/**
+ * true si `def.id` tiene implementación HTTP — invariante del registry:
+ * todo def ACTIVO debe tenerla (los tests la recorren).
+ */
+export function isImageModelImplemented(def: ImageModelDef): boolean {
+    return Boolean(MODEL_CALLS[def.id]);
+}
+
+/**
+ * Dispatcher real por `def.id`. Todos los defs del registry tienen HTTP
+ * implementado (ver `isImageModelImplemented`); el 501 sólo queda para
+ * ids fabricados por fuera del registry.
  */
 export const callImageModel: CallImageModelFn = async (def, args) => {
-    switch (def.id) {
-        case 'gemini':
-            return callGeminiImage(args);
-        case 'grok':
-            return callGrokImage(args);
-        default:
-            throw new AppError(
-                `Modelo de imagen sin implementación HTTP: ${def.id}`,
-                501,
-                'model_not_implemented',
-            );
+    const call = MODEL_CALLS[def.id];
+    if (!call) {
+        throw new AppError(
+            `Modelo de imagen sin implementación HTTP: ${def.id}`,
+            501,
+            'model_not_implemented',
+        );
     }
+    return call(args);
 };
 
 // ---------------------------------------------------------------------------

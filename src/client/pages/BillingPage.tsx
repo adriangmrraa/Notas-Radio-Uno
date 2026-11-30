@@ -42,7 +42,7 @@ interface Subscription {
     suspendedAt: string | null;
     pendingPlan: { planName: string; billingPeriod: string } | null;
     transmissionsPerCycle: number | null;
-    limits: Record<string, number>;
+    limits: Record<string, number | null>;
     features: Record<string, boolean>;
 }
 
@@ -239,7 +239,7 @@ export function BillingPage() {
         return `$${Number(p)}/mo`;
     };
 
-    const formatLimit = (v: number) => v === -1 ? 'Ilimitado' : String(v);
+    const formatLimit = (v: number | null) => v == null || v === -1 ? 'Ilimitado' : String(v);
 
     if (loading) {
         return <LoadingState text="Cargando facturación…" className="h-full" />;
@@ -604,15 +604,18 @@ export function BillingPage() {
     );
 }
 
-function UsageCard({ label, used, limit }: { label: string; used: number; limit: number }) {
-    const pct = limit === -1 ? 0 : Math.min((used / limit) * 100, 100);
+function UsageCard({ label, used, limit }: { label: string; used: number; limit: number | null }) {
+    // NULL en planes = ilimitado (misma convención que usageTracker: ?? -1).
+    const effectiveLimit = limit == null ? -1 : limit;
+    const safeUsed = typeof used === 'number' ? used : 0;
+    const pct = effectiveLimit === -1 ? 0 : Math.min((safeUsed / effectiveLimit) * 100, 100);
     const color = pct > 90 ? 'bg-red-500' : pct > 70 ? 'bg-amber-500' : 'bg-cyan-500';
     return (
         <div className="glass-card-static p-4">
             <p className="text-xs text-white/35 mb-1 uppercase tracking-wider font-medium">{label}</p>
             <p className="text-2xl font-bold tracking-tight">{typeof used === 'number' ? used.toLocaleString() : used}</p>
-            <p className="text-xs text-white/20 mb-2.5">de {limit === -1 ? '∞' : limit.toLocaleString()}</p>
-            {limit !== -1 && (
+            <p className="text-xs text-white/20 mb-2.5">de {effectiveLimit === -1 ? '∞' : effectiveLimit.toLocaleString()}</p>
+            {effectiveLimit !== -1 && (
                 <div className="progress-bar">
                     <div className={`progress-bar-fill ${color}`} style={{ width: `${pct}%` }} />
                 </div>

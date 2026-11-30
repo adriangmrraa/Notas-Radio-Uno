@@ -67,6 +67,13 @@ interface ReviewPublication {
   contentVariants?: ContentVariants | null;
 }
 
+/** Asset kind='image' del ledger tal cual lo devuelve GET /api/assets. */
+interface ImageAssetOption {
+  id: string;
+  title: string | null;
+  payload?: { publicPath?: string; imageSource?: string };
+}
+
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
 function timeAgo(dateStr: string): string {
@@ -970,6 +977,13 @@ function ReviewDetailModal({
   const [imageLoading, setImageLoading] = useState(false);
   const [imageError, setImageError] = useState('');
 
+  // F3.3: picker de imágenes aprobadas del ledger para la publicación
+  const [showImagePicker, setShowImagePicker] = useState(false);
+  const [pickerAssets, setPickerAssets] = useState<ImageAssetOption[]>([]);
+  const [pickerLoading, setPickerLoading] = useState(false);
+  const [pickerError, setPickerError] = useState('');
+  const [choosingImage, setChoosingImage] = useState(false);
+
   // History
   const [historyOpen, setHistoryOpen] = useState(false);
 
@@ -1089,6 +1103,42 @@ function ReviewDetailModal({
       setImageError(err.message || 'Error al regenerar la imagen');
     }
     setImageLoading(false);
+  };
+
+  // F3.3 — carga perezosa del picker: assets kind='image' aprobados del
+  // ledger (los únicos que el pipeline acepta como fuente).
+  const openImagePicker = async () => {
+    setShowImageEdit(false);
+    setShowImagePicker(true);
+    setPickerLoading(true);
+    setPickerError('');
+    try {
+      const data = await fetchApi<{ assets: ImageAssetOption[] }>(
+        '/assets?kind=image&status=approved&pageSize=30'
+      );
+      setPickerAssets(data.assets ?? []);
+    } catch (err: any) {
+      setPickerError(err.message || 'No se pudieron cargar las imágenes');
+    }
+    setPickerLoading(false);
+  };
+
+  const handleChooseImage = async (assetId: string) => {
+    if (!pub) return;
+    setChoosingImage(true);
+    setPickerError('');
+    try {
+      const data = await fetchApi<{ publication: ReviewPublication }>(
+        `/assets/${assetId}/choose-image`,
+        { method: 'POST', body: { publicationId: pub.id } }
+      );
+      setPub(data.publication);
+      setShowImagePicker(false);
+      onUpdated();
+    } catch (err: any) {
+      setPickerError(err.message || 'No se pudo asignar la imagen');
+    }
+    setChoosingImage(false);
   };
 
   const hasVariants = !!pub?.contentVariants;
@@ -1388,16 +1438,85 @@ function ReviewDetailModal({
                           </div>
                         </div>
                       ) : (
-                        <button
-                          onClick={() => {
-                            setShowImageEdit(true);
-                            setShowTextEdit(false);
-                          }}
-                          className="btn-secondary inline-flex items-center gap-2 !py-2.5 !px-4 !text-sm"
-                        >
-                          <ImageIcon className="w-4 h-4" />
-                          Editar imagen
-                        </button>
+                        <div className="flex flex-wrap gap-2">
+                          <button
+                            onClick={() => {
+                              setShowImageEdit(true);
+                              setShowImagePicker(false);
+                              setShowTextEdit(false);
+                            }}
+                            className="btn-secondary inline-flex items-center gap-2 !py-2.5 !px-4 !text-sm"
+                          >
+                            <ImageIcon className="w-4 h-4" />
+                            Editar imagen
+                          </button>
+                          <button
+                            onClick={() => void openImagePicker()}
+                            className="btn-secondary inline-flex items-center gap-2 !py-2.5 !px-4 !text-sm"
+                          >
+                            <FileImage className="w-4 h-4" />
+                            Elegir imagen
+                          </button>
+                        </div>
+                      )}
+
+                      {/* F3.3 — picker de imágenes aprobadas del ledger */}
+                      {showImagePicker && (
+                        <div className="rounded-2xl bg-white/[0.02] border border-white/[0.06] p-4 space-y-3">
+                          <div className="flex items-center justify-between">
+                            <label className="text-xs font-medium text-white/40 uppercase tracking-wider">
+                              Imágenes aprobadas
+                            </label>
+                            <button
+                              onClick={() => setShowImagePicker(false)}
+                              className="btn-secondary !py-1.5 !px-3 !text-xs"
+                              disabled={choosingImage}
+                            >
+                              Cerrar
+                            </button>
+                          </div>
+                          {pickerError && (
+                            <p className="text-xs text-red-400">{pickerError}</p>
+                          )}
+                          {pickerLoading ? (
+                            <div className="flex items-center gap-3 py-6 justify-center">
+                              <Loader2 className="w-5 h-5 animate-spin text-cyan-400" />
+                              <span className="text-sm text-white/40">Cargando imágenes...</span>
+                            </div>
+                          ) : pickerAssets.length === 0 ? (
+                            <p className="text-xs text-white/30 py-4 text-center">
+                              No hay imágenes aprobadas en la bandeja de assets.
+                            </p>
+                          ) : (
+                            <div className="grid grid-cols-3 sm:grid-cols-4 gap-2 max-h-64 overflow-y-auto">
+                              {pickerAssets.map((asset) => (
+                                <button
+                                  key={asset.id}
+                                  type="button"
+                                  disabled={choosingImage}
+                                  onClick={() => void handleChooseImage(asset.id)}
+                                  title={asset.title ?? 'Imagen'}
+                                  className="group relative aspect-square rounded-xl overflow-hidden border border-white/[0.08] hover:border-cyan-400/40 transition-colors disabled:opacity-50"
+                                >
+                                  {asset.payload?.publicPath ? (
+                                    <img
+                                      src={asset.payload.publicPath}
+                                      alt={asset.title ?? 'Imagen del asset'}
+                                      className="w-full h-full object-cover"
+                                    />
+                                  ) : (
+                                    <span className="w-full h-full flex items-center justify-center bg-white/[0.03]">
+                                      <FileImage className="w-5 h-5 text-white/15" />
+                                    </span>
+                                  )}
+                                  <span className="absolute inset-x-0 bottom-0 bg-black/60 text-[10px] text-white/70 px-1.5 py-1 truncate opacity-0 group-hover:opacity-100 transition-opacity">
+                                    {choosingImage ? 'Asignando...' : (asset.title ?? 'Elegir')}
+                                  </span>
+                                </button>
+                              ))}
+                            </div>
+                          )}
+                        </div>
                       )}
                     </div>
                   </div>

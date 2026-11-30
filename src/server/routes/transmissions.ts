@@ -34,6 +34,10 @@ import {
     startLiveTransmission,
     type StartLiveDeps,
 } from "../services/startLiveService.js";
+import {
+    ingestArticle,
+    type ArticleIngestDeps,
+} from "../services/articleIngestService.js";
 import { serializeTransmission } from "../services/transmissionService.js";
 import {
     describeRetention,
@@ -114,7 +118,8 @@ function vodUploadSingle(req: Request, res: Response, next: () => void): void {
 export const transmissionsRouteDeps: {
     vodUpload: VodIngestDeps;
     startLive: StartLiveDeps;
-} = { vodUpload: {}, startLive: {} };
+    article: ArticleIngestDeps;
+} = { vodUpload: {}, startLive: {}, article: {} };
 
 // ------------------------------------------------------------------
 // Serialización fila → payload de la UI (incluye los campos del form
@@ -657,6 +662,7 @@ transmissionsRouter.post(
                 const downloaded = await downloadVodToTemp(body.vodUrl.trim(), {
                     maxBytes: VOD_UPLOAD_MAX_BYTES,
                     fetchImpl: transmissionsRouteDeps.vodUpload.fetchImpl,
+                    dnsLookup: transmissionsRouteDeps.vodUpload.dnsLookup,
                 });
                 tempPath = downloaded.filePath;
                 originalName = downloaded.fileName;
@@ -839,6 +845,94 @@ transmissionsRouter.post(
             }
             console.error("[Transmissions] Error al disparar la fuente live:", error);
             res.status(500).json({ error: "Error al disparar la transmisión" });
+        }
+    },
+);
+
+// ------------------------------------------------------------------
+// POST /api/transmissions/article — ingesta de un artículo web (F2.1).
+//
+//   Body JSON: { url, programId?, name?, startedAt? }
+//
+// Camino NO-live dedicado (distinto de start-live): el artículo se scrapea
+// y analiza DENTRO de la request — no hay una hora de captura que delegar
+// al scheduler como en live. `detectStreamSource` nunca devuelve 'article'
+// (opt-in), así que el kind lo elige este endpoint; `isArticleUrl` valida
+// que la URL no sea plataforma ni stream explícito (esos van por
+// start-live/vod-upload con el mensaje correspondiente).
+//
+// La corrida queda `source='article'` y `status='done'` al responder (o
+// 'error' si el análisis lanzó — la entidad existe igual y el estado lo
+// dice). Responde 201 con la transmisión + metadata del scrape + resumen
+// del análisis (utterances/segments/moments/quotes escritos).
+// ------------------------------------------------------------------
+transmissionsRouter.post(
+    "/article",
+    requireAuth,
+    requireActiveSubscription,
+    async (req: Request, res: Response) => {
+        try {
+            const tenantId = req.auth!.tenantId;
+            const body = (req.body ?? {}) as Record<string, unknown>;
+
+            if (typeof body.url !== "string" || body.url.trim() === "") {
+                res.status(400).json({ error: "url es obligatoria" });
+                return;
+            }
+
+            let programId: string | null = null;
+            if (body.programId !== undefined && body.programId !== null && body.programId !== "") {
+                if (typeof body.programId !== "string" || !UUID_RE.test(body.programId)) {
+                    res.status(400).json({ error: "programId inválido" });
+                    return;
+                }
+                programId = body.programId;
+            }
+
+            const name =
+                typeof body.name === "string" && body.name.trim() !== ""
+                    ? body.name.trim().slice(0, 255)
+                    : null;
+
+            let startedAt: Date | undefined;
+            if (body.startedAt !== undefined && body.startedAt !== null && body.startedAt !== "") {
+                const d = new Date(String(body.startedAt));
+                if (Number.isNaN(d.getTime())) {
+                    res.status(400).json({ error: "startedAt inválido (fecha ISO esperada)" });
+                    return;
+                }
+                startedAt = d;
+            }
+
+            const result = await ingestArticle(
+                { tenantId, url: body.url, programId, name, startedAt },
+                transmissionsRouteDeps.article,
+            );
+
+            res.status(201).json({
+                transmission: serializeTransmission(result.transmission),
+                article: {
+                    title: result.article.title,
+                    imageUrl: result.article.imageUrl ?? null,
+                    datePublished: result.article.datePublished ?? null,
+                },
+                analysis: {
+                    utterancesInserted: result.analysis.utterancesInserted,
+                    segmentsWritten: result.analysis.segmentsWritten,
+                    momentsWritten: result.analysis.momentsWritten,
+                    quotesWritten: result.analysis.quotesWritten,
+                },
+            });
+        } catch (error) {
+            if (error instanceof AppError) {
+                res.status(error.statusCode).json({
+                    error: error.message,
+                    ...(error.code ? { code: error.code } : {}),
+                });
+                return;
+            }
+            console.error("[Transmissions] Error al ingerir el artículo:", error);
+            res.status(500).json({ error: "Error al ingerir el artículo" });
         }
     },
 );

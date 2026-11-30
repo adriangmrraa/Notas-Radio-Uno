@@ -20,8 +20,23 @@
  *   - upload → NO es una URL: es un archivo subido por el usuario (fallback
  *     VOD de early adopters — `POST /api/transmissions/vod-upload`). No hay
  *     live que detectar ni URL que resolver.
+ *   - article (F2.1) → artículo web de noticias: una URL http(s) cuyo
+ *     "segmento" es el TEXTO scrapeado, no audio ni video. Es VOD-like
+ *     (`supportsLive:false`) pero NO es un archivo: es una URL pública.
+ *     `autoDetect:false` — la auto-detección NUNCA devuelve 'article':
+ *     una URL de noticia es indistinguible de cualquier URL genérica y el
+ *     bucket residual http(s) sigue siendo `hls` (el resolver decide
+ *     después si era un stream). El kind se elige EXPLÍCITO por el caller
+ *     (`POST /api/transmissions/article`) y `isArticleUrl` valida que la
+ *     URL sea candidata: no plataforma de live, no stream explícito.
  */
-export type StreamSourceKind = 'youtube' | 'twitch' | 'kick' | 'hls' | 'upload';
+export type StreamSourceKind =
+  | 'youtube'
+  | 'twitch'
+  | 'kick'
+  | 'hls'
+  | 'upload'
+  | 'article';
 
 export interface StreamSourceDef {
   kind: StreamSourceKind;
@@ -32,6 +47,12 @@ export interface StreamSourceDef {
   needsResolver: boolean;
   /** Soporta live en vivo (upload no). */
   supportsLive: boolean;
+  /**
+   * `false` = el kind existe en el registry pero `detectStreamSource` lo
+   * salta (opt-in explícito del caller — p.ej. `article`). `undefined` se
+   * comporta como `true` (todas las demás fuentes se auto-detectan).
+   */
+  autoDetect?: boolean;
 }
 
 /** true si el input es una URL http(s) — único caso que NO es upload. */
@@ -101,9 +122,43 @@ const HLS: StreamSourceDef = {
 };
 
 /**
+ * true si la URL es candidata a artículo web: http(s) que NO es plataforma
+ * de live conocida (youtube/twitch/kick) ni stream directo explícito
+ * (.m3u8, .mp4, /stream, radio, puertos). Es la validación del camino
+ * OPT-IN de ingesta de artículos (`POST /api/transmissions/article`):
+ * una URL que sí es video/stream NO puede entrar como artículo — así el
+ * kind `article` nunca captura URLs que pertenecen a otro bucket.
+ *
+ * `detectStreamSource` no la usa (ver `autoDetect` en ARTICLE): una URL
+ * genérica sin contexto sigue siendo `hls` — la intención del usuario es
+ * lo único que distingue "noticia" de "página/stream desconocido".
+ */
+export function isArticleUrl(input: string): boolean {
+  const value = (input ?? '').trim();
+  return (
+    isHttpUrl(value) &&
+    !isExplicitStreamUrl(value) &&
+    !YOUTUBE.matches(value) &&
+    !TWITCH.matches(value) &&
+    !KICK.matches(value)
+  );
+}
+
+const ARTICLE: StreamSourceDef = {
+  kind: 'article',
+  label: 'Artículo web (noticia)',
+  matches: isArticleUrl,
+  needsResolver: false,
+  supportsLive: false,
+  autoDetect: false,
+};
+
+/**
  * Orden de matching: plataformas primero (una URL de YouTube no cae en el
- * bucket genérico), después `upload` (todo lo que no es URL) y `hls` al
- * final — es el bucket residual de las URLs http(s) reales.
+ * bucket genérico), después `upload` (todo lo que no es URL), `hls` como
+ * patrón directo y `article` al final — aunque `detectStreamSource` lo
+ * salta por `autoDetect:false`, el registry completo es el catálogo que
+ * sirve `GET /api/transmissions/sources` a la UI.
  */
 export const STREAM_SOURCES: readonly StreamSourceDef[] = [
   YOUTUBE,
@@ -111,19 +166,22 @@ export const STREAM_SOURCES: readonly StreamSourceDef[] = [
   KICK,
   UPLOAD,
   HLS,
+  ARTICLE,
 ];
 
 const HLS_FALLBACK = HLS;
 
 /**
- * Primera fuente del registry que matchea. Como `upload` captura todo lo
- * no-URL, el fallback sólo ve URLs http(s) sin plataforma ni patrón de
- * stream explícito: esas se clasifican `hls` (stream genérico — el
- * resolver/detector deciden después si hace falta yt-dlp igual).
+ * Primera fuente auto-detectable del registry que matchea. Como `upload`
+ * captura todo lo no-URL, el fallback sólo ve URLs http(s) sin plataforma
+ * ni patrón de stream explícito: esas se clasifican `hls` (stream
+ * genérico — el resolver/detector deciden después si hace falta yt-dlp
+ * igual). `article` nunca sale de acá: se salta por `autoDetect:false`.
  */
 export function detectStreamSource(input: string): StreamSourceDef {
   const value = (input ?? '').trim();
   for (const source of STREAM_SOURCES) {
+    if (source.autoDetect === false) continue;
     if (source.matches(value)) return source;
   }
   return HLS_FALLBACK;

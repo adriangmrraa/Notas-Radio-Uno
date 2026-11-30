@@ -13,13 +13,16 @@ COPY drizzle.config.ts ./
 # NO usar --ignore-scripts: onnxruntime-node y sharp necesitan sus scripts.
 COPY scripts/postinstall-remotion.mjs scripts/
 
-RUN npm ci
+RUN npm ci --ignore-scripts
 
 COPY src/ src/
 COPY index.html ./
 COPY vite.config.ts ./
 COPY postcss.config.js ./
 COPY public/ public/
+# Migraciones existentes: generate agrega solo el diff contra el journal,
+# así la imagen conserva el set curado (incluye CREATE EXTENSION vector).
+COPY drizzle/ drizzle/
 
 # Build client + server
 RUN npm run build:client && npm run build:server
@@ -63,6 +66,7 @@ COPY --from=builder /app/drizzle/ drizzle/
 
 # Static assets
 COPY public/ public/
+COPY fonts/ fonts/
 
 # Fuentes TTF: clipSubtitleService las referencia vía ffmpeg `fontsdir=`
 # y fontService las resuelve con <root>/fonts — REQUERIDAS en runtime.

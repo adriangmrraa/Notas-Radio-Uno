@@ -59,7 +59,13 @@ import {
     type NoteSegment,
 } from '../src/server/services/noteFactoryService';
 import type { AttributedQuote } from '../src/server/services/attributedQuotesService';
+import {
+    STRUCTURE_PROMPTS,
+    TONE_PROMPTS,
+} from '../src/server/lib/notePromptPresets';
 import { notesRouter, notesRouteDeps } from '../src/server/routes/notes';
+import type { ContentVariants } from '../src/shared/types';
+import type { EditorialGenerationContext } from '../src/server/services/editorialPromptService';
 import {
     createMemoryNoteFactoryStore,
     seedNoteSegment,
@@ -116,13 +122,20 @@ function makeQuote(over: Partial<AttributedQuote> = {}): AttributedQuote {
 
 function seedTransmission(
     state: MemoryNoteFactoryState,
-    v: { id?: string; tenantId?: string; programId?: string | null; status?: string } = {},
+    v: {
+        id?: string;
+        tenantId?: string;
+        programId?: string | null;
+        status?: string;
+        source?: string;
+    } = {},
 ) {
     state.transmissions.push({
         id: v.id ?? TX_1,
         tenantId: v.tenantId ?? T_A,
         programId: v.programId === undefined ? PROGRAM_A : v.programId,
         status: v.status ?? 'done',
+        source: v.source,
     });
 }
 
@@ -149,6 +162,10 @@ function makeDeps(store: ReturnType<typeof createMemoryNoteFactoryStore>['store'
         listQuotes: async () => quotes,
         programBelongsToTenant: async (tenantId, programId) =>
             tenantId === T_A && programId === PROGRAM_A,
+        // F2.4: fakes herméticos — ni contentMultiplierService ni la
+        // resolución editorial real corren en tests.
+        generateVariants: async () => FAKE_VARIANTS,
+        editorialContext: async () => EMPTY_EDITORIAL,
         now: () => NOW,
     };
     return { deps, prompts, quotes };
@@ -244,6 +261,29 @@ describe('buildNotePrompt', () => {
         expect(prompt).toContain('SEGMENTOS DE LA TRANSMISIÓN');
         expect(prompt).not.toContain('CITAS ATRIBUIDAS');
         expect(prompt).toContain('{"title": "título de la nota", "body": "cuerpo completo de la nota"}');
+    });
+
+    it('con tone/structure legacy inyecta las directivas de TONE_/STRUCTURE_PROMPTS', () => {
+        const prompt = buildNotePrompt({
+            ...base,
+            format: 'completa',
+            tone: 'urgente',
+            structure: 'completa',
+        });
+        expect(prompt).toContain('DIRECTRICES ADICIONALES DEL PEDIDO');
+        expect(prompt).toContain(TONE_PROMPTS.urgente);
+        expect(prompt).toContain(STRUCTURE_PROMPTS.completa);
+        // Las directivas van DESPUÉS de las instrucciones del rubro.
+        expect(prompt.indexOf(RUBRO_TEMPLATES.completa.instructions)).toBeLessThan(
+            prompt.indexOf(TONE_PROMPTS.urgente),
+        );
+    });
+
+    it('sin tone/structure el prompt no cambia (contrato PF-06 intacto)', () => {
+        const prompt = buildNotePrompt({ ...base, format: 'completa' });
+        expect(prompt).not.toContain('DIRECTRICES ADICIONALES');
+        expect(prompt).not.toContain('TONO:');
+        expect(prompt).not.toContain('ESTRUCTURA (guía adicional)');
     });
 });
 
@@ -429,6 +469,306 @@ describe('generateNote', () => {
             generateNote({ tenantId: T_A, transmissionId: TX_1, format: 'corta' }, deps),
         ).rejects.toMatchObject({ code: 'no_content' });
     });
+
+    it('con tone/structure legacy el prompt las lleva como guías adicionales', async () => {
+        const { store, state } = createMemoryNoteFactoryStore();
+        seedTransmission(state);
+        seedSegments(state);
+        const { deps, prompts } = makeDeps(store);
+
+        await generateNote(
+            {
+                tenantId: T_A,
+                transmissionId: TX_1,
+                format: 'completa',
+                tone: 'analitico',
+                structure: 'completa',
+            },
+            deps,
+        );
+
+        expect(prompts[0]).toContain(TONE_PROMPTS.analitico);
+        expect(prompts[0]).toContain(STRUCTURE_PROMPTS.completa);
+        expect(state.publications).toHaveLength(1);
+    });
+
+    it('tone desconocido → invalid_tone 422 (sin fallback silencioso)', async () => {
+        const { store, state } = createMemoryNoteFactoryStore();
+        seedTransmission(state);
+        seedSegments(state);
+        const { deps, prompts } = makeDeps(store);
+
+        await expect(
+            generateNote(
+                { tenantId: T_A, transmissionId: TX_1, format: 'corta', tone: 'saraza' },
+                deps,
+            ),
+        ).rejects.toMatchObject({ statusCode: 422, code: 'invalid_tone' });
+        expect(prompts).toHaveLength(0);
+        expect(state.publications).toHaveLength(0);
+    });
+
+    it('structure desconocida → invalid_structure 422', async () => {
+        const { store, state } = createMemoryNoteFactoryStore();
+        seedTransmission(state);
+        seedSegments(state);
+        const { deps, prompts } = makeDeps(store);
+
+        await expect(
+            generateNote(
+                {
+                    tenantId: T_A,
+                    transmissionId: TX_1,
+                    format: 'corta',
+                    structure: 'ensayo',
+                },
+                deps,
+            ),
+        ).rejects.toMatchObject({ statusCode: 422, code: 'invalid_structure' });
+        expect(prompts).toHaveLength(0);
+        expect(state.publications).toHaveLength(0);
+    });
+
+    it('valores heredados del prototipo NO pasan la validación (constructor, toString)', async () => {
+        const { store, state } = createMemoryNoteFactoryStore();
+        seedTransmission(state);
+        seedSegments(state);
+        const { deps, prompts } = makeDeps(store);
+
+        // Con `in` estas claves serían "válidas" (Object.prototype las
+        // hereda) → 500 en el lookup o basura en el prompt. Con hasOwn
+        // son 422 honestos.
+        await expect(
+            generateNote(
+                { tenantId: T_A, transmissionId: TX_1, format: 'corta', tone: 'toString' },
+                deps,
+            ),
+        ).rejects.toMatchObject({ statusCode: 422, code: 'invalid_tone' });
+        await expect(
+            generateNote(
+                {
+                    tenantId: T_A,
+                    transmissionId: TX_1,
+                    format: 'corta',
+                    structure: 'constructor',
+                },
+                deps,
+            ),
+        ).rejects.toMatchObject({ statusCode: 422, code: 'invalid_structure' });
+        await expect(
+            generateNote(
+                { tenantId: T_A, transmissionId: TX_1, format: 'hasOwnProperty' },
+                deps,
+            ),
+        ).rejects.toMatchObject({ statusCode: 422, code: 'invalid_format' });
+        expect(prompts).toHaveLength(0);
+        expect(state.publications).toHaveLength(0);
+    });
+
+    it('transmisión article (F2.1) genera nota → pending_review con citas + slot contentVariants', async () => {
+        const { store, state } = createMemoryNoteFactoryStore();
+        // Misma fila que crea articleIngestService: source='article', status='done'.
+        seedTransmission(state, { source: 'article' });
+        // Segmentos temáticos del segmento virtual de texto (processTextSegment).
+        seedSegments(state);
+        const { deps, quotes } = makeDeps(store);
+
+        const result = await generateNote(
+            { tenantId: T_A, transmissionId: TX_1, format: 'corta' },
+            deps,
+        );
+
+        const pub = state.publications[0];
+        expect(result.publication).toMatchObject({
+            source: 'pipeline',
+            status: 'pending_review',
+        });
+        expect(pub.quotes).toEqual(quotes);
+        // F2.4: el slot nace null y el multiplicador (fake en makeDeps) lo
+        // llena por UPDATE en la misma generación.
+        expect(pub.contentVariants).toEqual(FAKE_VARIANTS);
+    });
+});
+
+// ─── F2.4 — multiplicador de variantes post-insert ─────────────────────────────
+// `generateVariants`/`editorialContext` son deps inyectables: los fakes acá
+// son deterministas, nunca el provider real ni la DB editorial. El dep tiene
+// la firma de `generateContentVariants` (title, content, tone, editorial,
+// usageCtx) → el service persiste lo devuelto en contentVariants.
+
+const FAKE_VARIANTS: ContentVariants = {
+    twitterThread: ['tweet 1', 'tweet 2'],
+    instagramCarousel: ['slide 1', 'slide 2'],
+    linkedinPost: 'Post de LinkedIn.',
+    youtubeDescription: 'Descripción YouTube.',
+    newsletterBlurb: 'Blurb newsletter.',
+};
+
+const EMPTY_EDITORIAL: EditorialGenerationContext = {
+    block: '',
+    activeFormats: [],
+    tone: null,
+};
+
+interface VariantCall {
+    title: string;
+    content: string;
+    tone: string;
+    editorial?: EditorialGenerationContext;
+}
+
+describe('generateNote — multiplicador de variantes (F2.4)', () => {
+    it('corre post-insert con título+nota persistida y escribe contentVariants', async () => {
+        const { store, state } = createMemoryNoteFactoryStore();
+        seedTransmission(state);
+        seedSegments(state);
+        const { deps } = makeDeps(store);
+        deps.editorialContext = async () => EMPTY_EDITORIAL;
+        const calls: VariantCall[] = [];
+        deps.generateVariants = async (title, content, tone, editorial) => {
+            calls.push({ title, content, tone, editorial });
+            return FAKE_VARIANTS;
+        };
+
+        const result = await generateNote(
+            { tenantId: T_A, transmissionId: TX_1, format: 'corta' },
+            deps,
+        );
+        const publication = state.publications[0];
+
+        // Recibe la nota YA persistida (título + cuerpo del modelo fake).
+        expect(calls).toEqual([
+            {
+                title: 'Título generado',
+                content: 'Cuerpo de la nota generada.',
+                tone: 'formal',
+                editorial: EMPTY_EDITORIAL,
+            },
+        ]);
+        expect(result.variants).toEqual(FAKE_VARIANTS);
+        expect(result.variantsError).toBeNull();
+        expect(publication.contentVariants).toEqual(FAKE_VARIANTS);
+        // La fila devuelta también refleja el UPDATE — en drizzle el
+        // .returning() del insert quedaba con el snapshot stale en null.
+        expect(result.publication.contentVariants).toEqual(FAKE_VARIANTS);
+    });
+
+    it('el contexto editorial viaja al multiplicador (activeFormats filtra ahí)', async () => {
+        const { store, state } = createMemoryNoteFactoryStore();
+        seedTransmission(state);
+        seedSegments(state);
+        const { deps } = makeDeps(store);
+        const ctx: EditorialGenerationContext = {
+            block: 'LÍNEA DEL CANAL',
+            activeFormats: ['twitter'],
+            tone: 'agitado',
+        };
+        deps.editorialContext = async (tenantId, programId) => {
+            expect(tenantId).toBe(T_A);
+            // El programa efectivo: el de la transmisión cuando el input
+            // no trae programId propio.
+            expect(programId).toBe(PROGRAM_A);
+            return ctx;
+        };
+        const calls: VariantCall[] = [];
+        // El fake emula el filtrado de activeVariantKeys: sólo twitter
+        // activo ⇒ el resto de los campos quedan vacíos.
+        deps.generateVariants = async (_t, _c, tone, editorial) => {
+            calls.push({ title: _t, content: _c, tone, editorial });
+            return {
+                twitterThread: ['sólo twitter'],
+                instagramCarousel: [],
+                linkedinPost: '',
+                youtubeDescription: '',
+                newsletterBlurb: '',
+            };
+        };
+
+        const result = await generateNote(
+            { tenantId: T_A, transmissionId: TX_1, format: 'corta' },
+            deps,
+        );
+
+        // editorial.tone del perfil se usa cuando el caller no pidió tono.
+        expect(calls[0].tone).toBe('agitado');
+        expect(calls[0].editorial).toEqual(ctx);
+        expect(state.publications[0].contentVariants).toMatchObject({
+            twitterThread: ['sólo twitter'],
+        });
+        expect(result.variants?.instagramCarousel).toEqual([]);
+    });
+
+    it('tone explícito del caller gana sobre editorial.tone', async () => {
+        const { store, state } = createMemoryNoteFactoryStore();
+        seedTransmission(state);
+        seedSegments(state);
+        const { deps } = makeDeps(store);
+        deps.editorialContext = async () => ({
+            block: '',
+            activeFormats: [],
+            tone: 'agitado',
+        });
+        const calls: VariantCall[] = [];
+        deps.generateVariants = async (title, content, tone, editorial) => {
+            calls.push({ title, content, tone, editorial });
+            return FAKE_VARIANTS;
+        };
+
+        await generateNote(
+            { tenantId: T_A, transmissionId: TX_1, format: 'corta', tone: 'informal' },
+            deps,
+        );
+        expect(calls[0].tone).toBe('informal');
+    });
+
+    it('fallo de la IA → nota íntegra, variants null y variantsError con el motivo', async () => {
+        const { store, state } = createMemoryNoteFactoryStore();
+        seedTransmission(state);
+        seedSegments(state);
+        const { deps } = makeDeps(store);
+        deps.editorialContext = async () => EMPTY_EDITORIAL;
+        deps.generateVariants = async () => {
+            throw new Error('no_provider_configured');
+        };
+
+        const result = await generateNote(
+            { tenantId: T_A, transmissionId: TX_1, format: 'corta' },
+            deps,
+        );
+        const publication = state.publications[0];
+
+        // La nota se persistió igual — el fallo del multiplicador no rompe.
+        expect(publication.status).toBe('pending_review');
+        expect(publication.contentVariants).toBeNull();
+        expect(result.variants).toBeNull();
+        expect(result.variantsError).toContain('no_provider_configured');
+    });
+
+    it('withVariants:false → el multiplicador no corre', async () => {
+        const { store, state } = createMemoryNoteFactoryStore();
+        seedTransmission(state);
+        seedSegments(state);
+        const { deps } = makeDeps(store);
+        deps.editorialContext = async () => EMPTY_EDITORIAL;
+        let called = 0;
+        deps.generateVariants = async () => {
+            called++;
+            return FAKE_VARIANTS;
+        };
+
+        const result = await generateNote(
+            {
+                tenantId: T_A,
+                transmissionId: TX_1,
+                format: 'corta',
+                withVariants: false,
+            },
+            deps,
+        );
+        expect(called).toBe(0);
+        expect(result.variants).toBeNull();
+        expect(result.variantsError).toBeNull();
+    });
 });
 
 // ─── POST /api/transmissions/:id/notes (HTTP, app efímera) ────────────────────
@@ -469,6 +809,11 @@ describe('POST /api/transmissions/:id/notes', () => {
         notesRouteDeps.programBelongsToTenant = async (tenantId, programId) =>
             tenantId === T_A && programId === PROGRAM_A;
         notesRouteDeps.now = () => NOW;
+        // F2.4: el multiplicador + el contexto editorial son deps
+        // inyectables — ni contentMultiplierService ni la DB editorial
+        // corren en tests.
+        notesRouteDeps.generateVariants = async () => FAKE_VARIANTS;
+        notesRouteDeps.editorialContext = async () => EMPTY_EDITORIAL;
 
         const app = express();
         app.use(express.json());
@@ -485,6 +830,8 @@ describe('POST /api/transmissions/:id/notes', () => {
         notesRouteDeps.listQuotes = undefined;
         notesRouteDeps.editorialBlock = undefined;
         notesRouteDeps.programBelongsToTenant = undefined;
+        notesRouteDeps.generateVariants = undefined;
+        notesRouteDeps.editorialContext = undefined;
         notesRouteDeps.now = undefined;
         server.closeAllConnections();
         await new Promise<void>((resolve) => server.close(() => resolve()));
@@ -553,5 +900,112 @@ describe('POST /api/transmissions/:id/notes', () => {
         const empty = await postJson(noteUrl('tx-empty'), { format: 'corta' }, T_A);
         expect(empty.status).toBe(422);
         expect((await empty.json()).code).toBe('no_content');
+    });
+
+    it('201 con tone/structure legacy: el prompt las lleva al modelo', async () => {
+        const res = await postJson(
+            noteUrl(TX_1),
+            { format: 'cronica', tone: 'informal', structure: 'cronica' },
+            T_A,
+        );
+        expect(res.status).toBe(201);
+        expect(prompts[0]).toContain(TONE_PROMPTS.informal);
+        expect(prompts[0]).toContain(STRUCTURE_PROMPTS.cronica);
+    });
+
+    it('422: tone/structure desconocidos viajan con su code', async () => {
+        const badTone = await postJson(
+            noteUrl(TX_1),
+            { format: 'corta', tone: 'sensacionalista' },
+            T_A,
+        );
+        expect(badTone.status).toBe(422);
+        expect((await badTone.json()).code).toBe('invalid_tone');
+
+        const badStructure = await postJson(
+            noteUrl(TX_1),
+            { format: 'corta', structure: 'columna' },
+            T_A,
+        );
+        expect(badStructure.status).toBe(422);
+        expect((await badStructure.json()).code).toBe('invalid_structure');
+    });
+
+    it('422: claves heredadas del prototipo no pasan (constructor, toString)', async () => {
+        // `rubro in RUBRO_TEMPLATES` hubiera aceptado estas strings —
+        // `in` mira la cadena del prototipo. Object.hasOwn las corta acá.
+        for (const body of [
+            { format: 'constructor' },
+            { format: 'toString' },
+            { format: 'corta', tone: 'hasOwnProperty' },
+        ]) {
+            const res = await postJson(noteUrl(TX_1), body, T_A);
+            expect(res.status).toBe(422);
+        }
+        expect(state.publications).toHaveLength(0);
+    });
+
+    it('400: tone/structure que no son string', async () => {
+        const res = await postJson(
+            noteUrl(TX_1),
+            { format: 'corta', tone: 7 },
+            T_A,
+        );
+        expect(res.status).toBe(400);
+    });
+
+    it('F2.4 — por defecto el multiplicador corre y persiste contentVariants', async () => {
+        const res = await postJson(noteUrl(TX_1), { format: 'corta' }, T_A);
+        expect(res.status).toBe(201);
+        const json = await res.json();
+        expect(json.variants).toEqual(FAKE_VARIANTS);
+        expect(json.variantsError).toBeNull();
+        // El UPDATE del service escribió el slot de la publication.
+        expect(state.publications[0].contentVariants).toEqual(FAKE_VARIANTS);
+    });
+
+    it('F2.4 — variants:false no corre el multiplicador', async () => {
+        let called = 0;
+        notesRouteDeps.generateVariants = async () => {
+            called++;
+            return FAKE_VARIANTS;
+        };
+
+        const off = await postJson(
+            noteUrl(TX_1),
+            { format: 'corta', variants: false },
+            T_A,
+        );
+        expect(off.status).toBe(201);
+        expect(called).toBe(0);
+        const json = await off.json();
+        expect(json.variants).toBeNull();
+        expect(state.publications[0].contentVariants).toBeNull();
+    });
+
+    it('F2.4 — fallo del multiplicador → 201 igual con variantsError (la nota queda)', async () => {
+        notesRouteDeps.generateVariants = async () => {
+            throw new Error('no_provider_configured');
+        };
+
+        const res = await postJson(noteUrl(TX_1), { format: 'corta' }, T_A);
+        expect(res.status).toBe(201);
+        const json = await res.json();
+        expect(json.publication.status).toBe('pending_review');
+        expect(json.variants).toBeNull();
+        expect(json.variantsError).toContain('no_provider_configured');
+        // La publicación quedó persistida en el store igual.
+        expect(state.publications).toHaveLength(1);
+        expect(state.publications[0].contentVariants).toBeNull();
+    });
+
+    it('F2.4 — variants que no es boolean → 400', async () => {
+        const badType = await postJson(
+            noteUrl(TX_1),
+            { format: 'corta', variants: 'yes' },
+            T_A,
+        );
+        expect(badType.status).toBe(400);
+        expect(state.publications).toHaveLength(0);
     });
 });

@@ -1,38 +1,60 @@
 /**
- * Tests del slice PF-08: `imageModelService` — generación de imágenes
- * multi-modelo con provider seleccionable por tenant + fallback.
+ * Tests de `imageModelService` — PF-08 (generación multi-modelo con
+ * provider por tenant + fallback) y F3.2 (registry final + gpt-image
+ * real contra OpenAI Images API).
  *
  * Deterministas, mismo estilo que quoteFlyers/noteFactory: store en
  * memoria con el mismo filtro por tenant que la impl drizzle, `callModel`
  * FAKE que captura args y devuelve Buffers sintéticos (¡NUNCA HTTP real!),
- * `isEnabled`/`env`/`outputDir`/`newId`/`now` inyectados.
+ * `isEnabled`/`env`/`outputDir`/`newId`/`now` inyectados. `callGptImage`
+ * se prueba con `HttpPost` fake — captura url/body/config, devuelve
+ * payloads sintéticos o errores axios-like.
  *
  * Cubre el brief:
  *   - `isModelConfigured` por envKeys (todas presentes / falta una).
  *   - `resolveModelChain`: requested primero, tenant default segundo,
  *     configured-only, needsReferenceImages filtra text-only, sin
  *     duplicados, vacío si nada configured.
+ *   - F3.2: registry activo = gemini/grok/gpt-image; ideogram/flux/recraft
+ *     quedaron PLANNED (no resuelven ni con sus env keys seteadas).
+ *   - F3.2: TODO def activo tiene implementación (`isImageModelImplemented`)
+ *     — generateImage nunca tira model_not_implemented con un provider
+ *     configurado.
+ *   - F3.2: `callGptImage` con HttpPost fake — POST a /v1/images/generations
+ *     con Bearer + timeout, b64_json → Buffer, error de API mapeado,
+ *     timeout mapeado, API key NUNCA en el mensaje de error.
  *   - `generateImage`: gating off → feature_disabled; chain vacía →
  *     no_provider_configured; primer callModel OK → path + model correcto;
  *     primero falla → fallback al segundo (attempts registra ambos);
  *     todos fallan → all_providers_failed con attempts.
  *   - aislamiento por tenant en la query del store.
  */
-import { describe, expect, it, beforeEach, afterEach } from 'vitest';
+import { describe, expect, it, beforeEach, afterEach, vi } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
+// El rate limiter real (3 tokens, refill 1/20s) congelaría los tests de
+// callGptImage — se reemplaza por un acquire inmediato.
+vi.mock('../src/server/services/rateLimiter', () => ({
+    limiters: { imageGen: { acquire: async () => {} } },
+}));
+
 import {
+    callGptImage,
+    callImageModel,
     generateImage,
     getImageModelDef,
+    isImageModelImplemented,
     isModelConfigured,
     resolveModelChain,
     IMAGE_MODEL_REGISTRY,
+    PLANNED_IMAGE_PROVIDERS,
     AllImageProvidersFailedError,
     type CallImageModelArgs,
     type CallImageModelFn,
     type GenerateImageDeps,
+    type HttpPost,
     type ImageModelDef,
 } from '../src/server/services/imageModelService';
 import {
@@ -71,41 +93,36 @@ describe('isModelConfigured', () => {
 // ─── resolveModelChain (pura) ────────────────────────────────────────────────
 
 describe('resolveModelChain', () => {
+    // env con las keys de los 3 providers ACTIVOS del registry.
     const envAll = {
         GEMINI_API_KEY: 'g',
         XAI_API_KEY: 'x',
         OPENAI_API_KEY: 'o',
-        IDEOGRAM_API_KEY: 'i',
-        BFL_API_KEY: 'b',
-        RECRAFT_API_KEY: 'r',
     };
 
     it('requested primero, tenant default segundo, resto del registry después', () => {
         const chain = resolveModelChain({
-            requestedModel: 'flux',
+            requestedModel: 'gpt-image',
             tenantModel: 'grok',
             env: envAll,
         });
         expect(chain.map((d) => d.id)).toEqual([
-            'flux',     // requested
-            'grok',     // tenant default
-            'gemini',   // resto del registry en orden
-            'gpt-image',
-            'ideogram',
-            'recraft',
+            'gpt-image', // requested
+            'grok',      // tenant default
+            'gemini',    // resto del registry en orden
         ]);
     });
 
     it('sin requested ni tenant: registry en orden, sólo configurados', () => {
         const chain = resolveModelChain({
-            env: { XAI_API_KEY: 'x', RECRAFT_API_KEY: 'r' },
+            env: { XAI_API_KEY: 'x', OPENAI_API_KEY: 'o' },
         });
-        expect(chain.map((d) => d.id)).toEqual(['grok', 'recraft']);
+        expect(chain.map((d) => d.id)).toEqual(['grok', 'gpt-image']);
     });
 
     it('requested o tenant NO configurado no entra a la chain', () => {
         const chain = resolveModelChain({
-            requestedModel: 'ideogram', // sin IDEOGRAM_API_KEY
+            requestedModel: 'gpt-image', // sin OPENAI_API_KEY
             tenantModel: 'gemini',
             env: { GEMINI_API_KEY: 'g' },
         });
@@ -122,8 +139,8 @@ describe('resolveModelChain', () => {
 
     it('needsReferenceImages filtra text-only en TODOS los pasos', () => {
         const chain = resolveModelChain({
-            requestedModel: 'grok',   // text-only: salteado aunque pedido
-            tenantModel: 'flux',      // text-only: salteado aunque default
+            requestedModel: 'grok',      // text-only: salteado aunque pedido
+            tenantModel: 'gpt-image',    // text-only: salteado aunque default
             env: envAll,
             needsReferenceImages: true,
         });
@@ -133,7 +150,7 @@ describe('resolveModelChain', () => {
 
     it('needsReferenceImages con sólo text-only configurados → chain vacía', () => {
         const chain = resolveModelChain({
-            env: { XAI_API_KEY: 'x', RECRAFT_API_KEY: 'r' },
+            env: { XAI_API_KEY: 'x', OPENAI_API_KEY: 'o' },
             needsReferenceImages: true,
         });
         expect(chain).toEqual([]);
@@ -152,6 +169,199 @@ describe('resolveModelChain', () => {
         expect(
             resolveModelChain({ requestedModel: 'gemini', env: {} }),
         ).toEqual([]);
+    });
+});
+
+// ─── F3.2: registry final — activos vs planned ───────────────────────────────
+
+describe('registry final (F3.2)', () => {
+    it('los activos son exactamente gemini, grok y gpt-image', () => {
+        expect(IMAGE_MODEL_REGISTRY.map((d) => d.id)).toEqual([
+            'gemini',
+            'grok',
+            'gpt-image',
+        ]);
+        expect(def('gpt-image').envKeys).toEqual(['OPENAI_API_KEY']);
+        expect(def('gpt-image').defaultModel).toBe('gpt-image-1');
+    });
+
+    it('ideogram/flux/recraft quedaron PLANNED y no resuelven', () => {
+        expect(PLANNED_IMAGE_PROVIDERS.map((p) => p.id).sort()).toEqual([
+            'flux',
+            'ideogram',
+            'recraft',
+        ]);
+        for (const p of PLANNED_IMAGE_PROVIDERS) {
+            expect(p.status).toBe('planned');
+            expect(getImageModelDef(p.id)).toBeUndefined();
+        }
+        // Ni con sus env keys seteadas entran a la chain: no están en el
+        // registry → resolveModelChain las ignora como un id desconocido.
+        const chain = resolveModelChain({
+            requestedModel: 'flux',
+            tenantModel: 'ideogram',
+            env: {
+                IDEOGRAM_API_KEY: 'i',
+                BFL_API_KEY: 'b',
+                RECRAFT_API_KEY: 'r',
+                GEMINI_API_KEY: 'g',
+            },
+        });
+        expect(chain.map((d) => d.id)).toEqual(['gemini']);
+    });
+
+    it('TODO def activo tiene implementación — nunca model_not_implemented', () => {
+        // Invariante del brief F3.2: generateImage no puede tirar
+        // model_not_implemented con un provider configurado. Como el
+        // dispatcher usa la misma tabla que este predicado, chequear la
+        // cobertura por id alcanza (sin HTTP real).
+        for (const d of IMAGE_MODEL_REGISTRY) {
+            expect(isImageModelImplemented(d)).toBe(true);
+        }
+    });
+
+    it('un def fabricado por fuera del registry sí tira model_not_implemented', async () => {
+        const fakeDef: ImageModelDef = {
+            id: 'fabricado',
+            label: 'fake',
+            envKeys: [],
+            defaultModel: 'x',
+            supportsReferenceImages: false,
+        };
+        await expect(
+            callImageModel(fakeDef, {
+                prompt: 'p',
+                apiKey: 'k',
+                model: 'x',
+            }),
+        ).rejects.toMatchObject({ statusCode: 501, code: 'model_not_implemented' });
+    });
+});
+
+// ─── F3.2: callGptImage contra OpenAI Images API (HttpPost fake) ─────────────
+
+describe('callGptImage (F3.2)', () => {
+    const ARGS: CallImageModelArgs = {
+        prompt: 'un fondo editorial violeta',
+        apiKey: 'sk-test-SECRETA',
+        model: 'gpt-image-1',
+    };
+    const B64 = Buffer.from('png-openai-fake').toString('base64');
+
+    function fakePost(over?: {
+        data?: unknown;
+        throws?: unknown;
+    }) {
+        const calls: Array<{
+            url: string;
+            body: Record<string, unknown>;
+            config: { headers: Record<string, string>; timeout: number };
+        }> = [];
+        const post: HttpPost = async (url, body, config) => {
+            calls.push({ url, body: body as Record<string, unknown>, config });
+            if (over?.throws) throw over.throws;
+            return {
+                data: over?.data ?? { data: [{ b64_json: B64 }] },
+            };
+        };
+        return { post, calls };
+    }
+
+    /** Error estilo axios que `axios.isAxiosError` reconoce. */
+    function axiosLike(over: {
+        code?: string;
+        status?: number;
+        apiMessage?: string;
+        message?: string;
+    }) {
+        const err = new Error(over.message ?? 'Request failed');
+        (err as { isAxiosError?: boolean }).isAxiosError = true;
+        if (over.code) (err as { code?: string }).code = over.code;
+        if (over.status !== undefined) {
+            (err as { response?: unknown }).response = {
+                status: over.status,
+                data: over.apiMessage
+                    ? { error: { message: over.apiMessage } }
+                    : {},
+            };
+        }
+        return err;
+    }
+
+    it('éxito: POST a /v1/images/generations con Bearer, timeout y b64_json → Buffer', async () => {
+        const { post, calls } = fakePost();
+
+        const buf = await callGptImage(ARGS, post);
+
+        expect(buf).toEqual(Buffer.from('png-openai-fake'));
+        expect(calls).toHaveLength(1);
+        const [call] = calls;
+        expect(call.url).toBe(
+            'https://api.openai.com/v1/images/generations',
+        );
+        expect(call.body).toEqual({
+            model: 'gpt-image-1',
+            prompt: 'un fondo editorial violeta',
+            n: 1,
+            size: '1024x1024',
+        });
+        // La key viaja SOLO en el header — nunca en url ni body.
+        expect(call.config.headers.Authorization).toBe(
+            'Bearer sk-test-SECRETA',
+        );
+        expect(call.config.timeout).toBe(120_000);
+        expect(call.url).not.toContain('sk-test');
+    });
+
+    it('override de modelo via args.model viaja en el body', async () => {
+        const { post, calls } = fakePost();
+        await callGptImage({ ...ARGS, model: 'gpt-image-1-mini' }, post);
+        expect(calls[0].body.model).toBe('gpt-image-1-mini');
+    });
+
+    it('respuesta sin b64_json → error honesto', async () => {
+        const { post } = fakePost({ data: { data: [{}] } });
+        await expect(callGptImage(ARGS, post)).rejects.toThrow(
+            'gpt-image: respuesta sin imagen',
+        );
+    });
+
+    it('error de API (400) → HTTP status + mensaje de la API', async () => {
+        const { post } = fakePost({
+            throws: axiosLike({ status: 400, apiMessage: 'prompt rejected' }),
+        });
+        await expect(callGptImage(ARGS, post)).rejects.toThrow(
+            'gpt-image: HTTP 400: prompt rejected',
+        );
+    });
+
+    it('401 → credenciales rechazadas, SIN la API key en el mensaje', async () => {
+        const { post } = fakePost({ throws: axiosLike({ status: 401 }) });
+        const err = await callGptImage(ARGS, post).then(
+            () => {
+                throw new Error('debió fallar');
+            },
+            (e: unknown) => e as Error,
+        );
+        expect(err.message).toContain('credenciales rechazadas');
+        expect(err.message).not.toContain('sk-test-SECRETA');
+        expect(err.message).not.toContain('Bearer');
+    });
+
+    it('429 → rate limit mapeado', async () => {
+        const { post } = fakePost({ throws: axiosLike({ status: 429 }) });
+        await expect(callGptImage(ARGS, post)).rejects.toThrow(
+            'gpt-image: rate limit (HTTP 429)',
+        );
+    });
+
+    it('timeout (ECONNABORTED) → mensaje de timeout', async () => {
+        const { post } = fakePost({
+            throws: axiosLike({ code: 'ECONNABORTED' }),
+        });
+        await expect(callGptImage(ARGS, post)).rejects.toThrow(
+            'gpt-image: timeout tras 120s',
+        );
     });
 });
 

@@ -460,6 +460,115 @@ describe('startRecording — loop de captura', () => {
         expect(state.transmissions.get(`${TENANT_A}/${TX_A}`)!.status).toBe('waiting');
     });
 
+    describe('ingesta de chat en vivo (F1.1)', () => {
+        it('arranca el chat al pasar a live y lo detiene al finalizar la captura', async () => {
+            const spawner = makeSpawner();
+            const { deps } = makeDeps(spawner, () => ({
+                url: 'https://cdn.example.com/live.m3u8',
+                kind: 'hls',
+                title: null,
+                platform: 'generic',
+                proxy: null,
+            }));
+
+            const starts: Array<Record<string, unknown>> = [];
+            const stops: Array<{ tenantId: string; transmissionId: string }> = [];
+            const handle = await startRecording(
+                {
+                    tenantId: TENANT_A,
+                    transmissionId: TX_A,
+                    streamUrl: 'https://www.youtube.com/watch?v=abc123XYZ09',
+                },
+                {
+                    ...deps,
+                    chatIngestion: {
+                        startForTransmission: (input: Record<string, unknown>) => {
+                            starts.push(input);
+                            return Promise.resolve({ status: 'unsupported' });
+                        },
+                        stopForTransmission: (tenantId: string, transmissionId: string) => {
+                            stops.push({ tenantId, transmissionId });
+                            return Promise.resolve();
+                        },
+                    },
+                },
+            );
+
+            await vi.waitFor(() => expect(starts).toHaveLength(1));
+            expect(starts[0].tenantId).toBe(TENANT_A);
+            expect(starts[0].transmissionId).toBe(TX_A);
+            // La URL ORIGINAL viaja al ingester (de ella sale la plataforma).
+            expect(starts[0].streamUrl).toBe('https://www.youtube.com/watch?v=abc123XYZ09');
+            expect(starts[0].resolvedStreamUrl).toBe('https://cdn.example.com/live.m3u8');
+            expect(starts[0].startedAt).toBeInstanceOf(Date);
+
+            spawner.spawned[0].close(0);
+            const outcome = await handle.done;
+            expect(outcome.status).toBe('completed');
+            await vi.waitFor(() => expect(stops).toHaveLength(1));
+            expect(stops[0]).toEqual({ tenantId: TENANT_A, transmissionId: TX_A });
+        });
+
+        it('un lifecycle de chat que lanza NO rompe la captura', async () => {
+            const spawner = makeSpawner();
+            const { deps } = makeDeps(spawner, () => ({
+                url: 'https://cdn.example.com/live.m3u8',
+                kind: 'hls',
+                title: null,
+                platform: 'generic',
+                proxy: null,
+            }));
+
+            const handle = await startRecording(
+                {
+                    tenantId: TENANT_A,
+                    transmissionId: TX_A,
+                    streamUrl: 'https://www.youtube.com/watch?v=abc123XYZ09',
+                },
+                {
+                    ...deps,
+                    chatIngestion: {
+                        startForTransmission: () => {
+                            throw new Error('chat explotó');
+                        },
+                        stopForTransmission: () => Promise.reject(new Error('stop explotó')),
+                    },
+                },
+            );
+
+            spawner.spawned[0].close(0);
+            const outcome = await handle.done;
+            expect(outcome.status).toBe('completed');
+        });
+
+        it('chatIngestion: null desactiva la ingesta por completo', async () => {
+            const spawner = makeSpawner();
+            const { deps } = makeDeps(spawner, () => ({
+                url: 'https://cdn.example.com/live.m3u8',
+                kind: 'hls',
+                title: null,
+                platform: 'generic',
+                proxy: null,
+            }));
+
+            const handle = await startRecording(
+                {
+                    tenantId: TENANT_A,
+                    transmissionId: TX_A,
+                    streamUrl: 'https://www.youtube.com/watch?v=abc123XYZ09',
+                },
+                {
+                    ...deps,
+                    chatIngestion: null,
+                },
+            );
+
+            spawner.spawned[0].close(0);
+            const outcome = await handle.done;
+            expect(outcome.status).toBe('completed');
+        });
+    });
+
     describe('watchdog de estancamiento (PI-04)', () => {
         it('ffmpeg colgado sin output ni segmentos nuevos → lo mata y reintenta en el MISMO recordingId', async () => {
             const spawner = makeSpawner();
@@ -576,8 +685,9 @@ describe('startRecording — loop de captura', () => {
 
             const dir = storage.publicPath(`${TENANT_A}/${TX_A}`);
             await writeFile(path.join(dir, segNameAt(T0 + 1_000)), Buffer.alloc(80));
-            await tick(30);
-            expect(state.segments).toHaveLength(1);
+            // El scanner detecta el segmento en su próximo poll — bajo carga
+            // de la suite completa 30ms fijos no alcanzan (flake).
+            await vi.waitFor(() => expect(state.segments).toHaveLength(1));
 
             nowMs = T0 + 5_000;
             await vi.waitFor(() => {

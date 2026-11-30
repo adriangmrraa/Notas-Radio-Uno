@@ -115,6 +115,7 @@ function makeEngine(opts: {
     transcribe?: AnalysisEngineDeps['transcribe'];
     extractAudio?: AnalysisEngineDeps['extractAudio'];
     alerts?: AnalysisEngineDeps['alerts'];
+    chatContext?: AnalysisEngineDeps['chatContext'];
 } = {}) {
     const { store, state } = createMemoryAnalysisEngineStore({
         transmissions: opts.transmission === null ? [] : [opts.transmission ?? BASE_TX],
@@ -138,6 +139,9 @@ function makeEngine(opts: {
         analyze,
         alerts,
         segments: createTransmissionSegmentsService(segmentsStore),
+        // F1.4 — default `null` para no tocar el provider drizzle real en
+        // tests preexistentes; los tests de chat inyectan su provider fake.
+        chatContext: opts.chatContext === undefined ? null : opts.chatContext,
     });
 
     return { service, state, segmentsState, extractAudio, transcribe, analyze, alerts };
@@ -404,5 +408,124 @@ describe('errores de dispatch', () => {
         await expect(
             service.processRecordingSegment({ ...PROCESS, sequence: 99 }),
         ).rejects.toThrow(/no encontrado/);
+    });
+});
+
+describe('processTextSegment — segmento virtual de texto (F2.1)', () => {
+    const TEXT =
+        'El dólar cerró en alza.\n\n' +
+        'Primer párrafo del cuerpo de la nota con contexto.\n\n' +
+        'Segundo párrafo: "la inflación baja", dijo el ministro.';
+
+    it('parte el texto en utterances por párrafo con offsets sintéticos', async () => {
+        const { service, state } = makeEngine();
+
+        const res = await service.processTextSegment({
+            tenantId: T_A,
+            transmissionId: TX_1,
+            text: TEXT,
+        });
+
+        // Título + 2 párrafos = 3 utterances.
+        expect(res.utterancesInserted).toBe(3);
+        expect(state.transcriptSegments).toHaveLength(3);
+
+        const [a, b, c] = state.transcriptSegments;
+        const titleLen = 'El dólar cerró en alza.'.length;
+        const p1Len = 'Primer párrafo del cuerpo de la nota con contexto.'.length;
+        // Offsets: proporcionales a la posición en caracteres (15 ms/char),
+        // contiguos — misma convención [0-end] que las utterances de audio.
+        expect(a).toMatchObject({
+            tenantId: T_A,
+            transmissionId: TX_1,
+            startMs: 0,
+            endMs: Math.round(titleLen * 15),
+            speakerLabel: 'Artículo',
+            text: 'El dólar cerró en alza.',
+        });
+        expect(b.startMs).toBe(a.endMs);
+        expect(b.endMs).toBe(Math.round((titleLen + p1Len) * 15));
+        expect(c.startMs).toBe(b.endMs);
+        expect(c.endMs).toBeGreaterThan(c.startMs);
+    });
+
+    it('pasa la ventana sintética al analyzer con el speaker del input', async () => {
+        const { service, analyze } = makeEngine();
+
+        await service.processTextSegment({
+            tenantId: T_A,
+            transmissionId: TX_1,
+            text: 'Título.\n\nCuerpo.',
+            speakerLabel: 'elcomercial.com',
+        });
+
+        const arg = analyze.mock.calls[0][0];
+        expect(arg.transcript).toMatch(/^\[0-\d+ms\] elcomercial\.com: Título\./);
+        expect(arg.transcript).toContain('elcomercial.com: Cuerpo.');
+        expect(arg.chatContext).toBeUndefined();
+        expect(arg.usageCtx).toEqual({
+            tenantId: T_A,
+            transmissionId: TX_1,
+            feature: 'article-analysis',
+        });
+    });
+
+    it('escribe segments/moments/quotes igual que el camino de audio + alertas', async () => {
+        const { service, state, segmentsState, alerts } = makeEngine();
+
+        const res = await service.processTextSegment({
+            tenantId: T_A,
+            transmissionId: TX_1,
+            text: TEXT,
+        });
+
+        expect(res.segmentsWritten).toBe(1);
+        expect(res.momentsWritten).toBe(1);
+        expect(res.quotesWritten).toBe(1);
+        expect([...segmentsState.segments.values()]).toHaveLength(1);
+        expect(state.moments).toHaveLength(2);
+        expect(state.moments[1]).toMatchObject({ reason: 'quote', title: 'Hablemos de la inflación.' });
+        expect(alerts).toHaveBeenCalledTimes(1);
+        expect(alerts.mock.calls[0][2]).toContain('la inflación baja');
+    });
+
+    it('texto vacío → no escribe nada ni llama analyze ni alerts', async () => {
+        const { service, state, analyze, alerts } = makeEngine();
+
+        const res = await service.processTextSegment({
+            tenantId: T_A,
+            transmissionId: TX_1,
+            text: '   \n\n  ',
+        });
+
+        expect(res.utterancesInserted).toBe(0);
+        expect(state.transcriptSegments).toHaveLength(0);
+        expect(state.moments).toHaveLength(0);
+        expect(analyze).not.toHaveBeenCalled();
+        expect(alerts).not.toHaveBeenCalled();
+    });
+
+    it('un párrafo gigante se re-corta por oraciones en chunks legibles', async () => {
+        const { service, state } = makeEngine();
+        const longText = 'Oración número uno del bloque. '.repeat(400); // ~12k chars, un solo párrafo
+
+        const res = await service.processTextSegment({
+            tenantId: T_A,
+            transmissionId: TX_1,
+            text: longText,
+        });
+
+        expect(state.transcriptSegments.length).toBeGreaterThan(1);
+        for (const row of state.transcriptSegments) {
+            expect(row.text.length).toBeLessThanOrEqual(2000);
+        }
+        expect(res.utterancesInserted).toBe(state.transcriptSegments.length);
+    });
+
+    it('un tenant ajeno no ve la transmisión', async () => {
+        const { service } = makeEngine();
+        await expect(
+            service.processTextSegment({ tenantId: T_B, transmissionId: TX_1, text: 'x' }),
+        ).rejects.toThrow(/no encontrada/);
     });
 });

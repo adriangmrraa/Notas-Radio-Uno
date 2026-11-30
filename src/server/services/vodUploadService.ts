@@ -49,6 +49,10 @@ import { transmissions } from '../db/schema/transmissions.js';
 import type { TransmissionRow } from './transmissionService.js';
 import { findBinary } from '../lib/binaries.js';
 import { AppError } from '../lib/errors.js';
+import {
+    assertPublicHttpUrl,
+    type DnsLookupFn,
+} from '../lib/publicUrl.js';
 import { getRawStorage, type RawStorage } from './rawStorageService.js';
 
 // ─── Constantes del contrato ────────────────────────────────────────────────
@@ -150,6 +154,8 @@ export interface VodIngestDeps {
   probeVideo?: ((filePath: string) => Promise<VideoProbeResult | null>) | null;
   /** fetch inyectable para `downloadVodToTemp` (tests sin red). */
   fetchImpl?: typeof fetch;
+  /** Anti-SSRF: resolución DNS inyectable para `downloadVodToTemp`. */
+  dnsLookup?: DnsLookupFn;
   now?: () => Date;
   /** Generador de ids (default crypto.randomUUID) — determinista en tests. */
   newId?: () => string;
@@ -292,6 +298,8 @@ export async function downloadVodToTemp(
     destDir?: string;
     timeoutMs?: number;
     fetchImpl?: typeof fetch;
+    /** Anti-SSRF: DNS inyectable (tests sin red). */
+    dnsLookup?: DnsLookupFn;
   },
 ): Promise<VodDownloadResult> {
   let parsed: URL;
@@ -307,15 +315,39 @@ export async function downloadVodToTemp(
   const fetchImpl = opts.fetchImpl ?? fetch;
   const timeoutMs = opts.timeoutMs ?? 300_000;
 
-  let res: Response;
-  try {
-    res = await fetchImpl(vodUrl, { signal: AbortSignal.timeout(timeoutMs) });
-  } catch (err) {
-    throw new AppError(
-      `No se pudo descargar el VOD: ${err instanceof Error ? err.message : String(err)}`,
-      400,
-    );
+  // Anti-SSRF + redirects manuales: cada hop re-valida host e IP — un 302 a
+  // metadata interna (169.254.169.254) queda bloqueado igual que la URL
+  // original (mismo patrón que fetchArticleHtml del scraper).
+  const MAX_REDIRECTS = 5;
+  let currentUrl = vodUrl;
+  let res: Response | null = null;
+  for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
+    await assertPublicHttpUrl(currentUrl, { lookup: opts.dnsLookup });
+    let r: Response;
+    try {
+      r = await fetchImpl(currentUrl, {
+        signal: AbortSignal.timeout(timeoutMs),
+        redirect: 'manual',
+      });
+    } catch (err) {
+      throw new AppError(
+        `No se pudo descargar el VOD: ${err instanceof Error ? err.message : String(err)}`,
+        400,
+      );
+    }
+    const location = r.headers.get('location');
+    if (r.status >= 300 && r.status < 400 && location) {
+      currentUrl = new URL(location, currentUrl).toString();
+      continue;
+    }
+    res = r;
+    break;
   }
+  if (!res) {
+    throw new AppError('No se pudo descargar el VOD: demasiados redirects', 400);
+  }
+  // La extensión sale de la URL final (post-redirects) — o del Content-Type.
+  parsed = new URL(currentUrl);
   if (!res.ok || !res.body) {
     throw new AppError(`No se pudo descargar el VOD (HTTP ${res.status})`, 400);
   }

@@ -1,0 +1,50 @@
+# PeriodistApp en el VPS — un solo servicio: el server Express sirve la API
+# y el frontend compilado (dist/client) en el mismo puerto.
+#
+#   docker compose --env-file deploy/.env up -d --build
+#
+# La DB NO va acá: es Neon (DATABASE_URL en deploy/.env), igual que en dev.
+# Redis no se usa. La red `edge` es la del proyecto dentalogic (app_default):
+# es por donde el Caddy compartido del VPS alcanza este contenedor.
+
+name: periodistapp
+
+services:
+  web:
+    build: .
+    container_name: periodistapp-web
+    restart: unless-stopped
+    env_file: deploy/.env
+    environment:
+      NODE_ENV: production
+      PORT: 3001
+    ports:
+      # Solo localhost del VPS, para debugging con curl. El ingreso público
+      # es únicamente vía Caddy (edge network).
+      - "127.0.0.1:3100:3001"
+    volumes:
+      - web-uploads:/app/uploads
+      - web-output:/app/output
+      # .cache/face-models: modelos InsightFace (~280MB) descargados una vez;
+      # sin volumen se pierden en cada recreate y el detector de rostros
+      # (upload de fotos de personas) queda en 503 FACE_DETECTOR_UNAVAILABLE.
+      - web-cache:/app/.cache
+    networks:
+      - default
+      - edge
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:3001/api/health"]
+      interval: 30s
+      timeout: 10s
+      start_period: 60s
+      retries: 3
+
+networks:
+  edge:
+    external: true
+    name: app_default
+
+volumes:
+  web-uploads:
+  web-output:
+  web-cache:

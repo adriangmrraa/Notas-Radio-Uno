@@ -24,6 +24,7 @@ export * from './editorialProfiles.js';
 export * from './transmissions.js';
 export * from './recordings.js';
 export * from './live.js';
+export * from './chat.js';
 export * from './renderJobs.js';
 export * from './assets.js';
 export * from './autoPublish.js';
@@ -65,6 +66,7 @@ import { editorialProfiles } from './editorialProfiles.js';
 import { transmissions, scheduledTransmissions } from './transmissions.js';
 import { streamRecordings, recordingSegments } from './recordings.js';
 import { transcriptSegments, transmissionMoments } from './live.js';
+import { liveChatMessages, liveChatSegmentStats } from './chat.js';
 import { clipRenderJobs } from './renderJobs.js';
 import { assets } from './assets.js';
 import { autoPublishConfigs } from './autoPublish.js';
@@ -117,6 +119,8 @@ export const tenantsRelations = relations(tenants, ({ one, many }) => ({
   recordingSegments: many(recordingSegments),
   transcriptSegments: many(transcriptSegments),
   transmissionMoments: many(transmissionMoments),
+  liveChatMessages: many(liveChatMessages),
+  liveChatSegmentStats: many(liveChatSegmentStats),
   clipRenderJobs: many(clipRenderJobs),
   assets: many(assets),
   autoPublishConfigs: many(autoPublishConfigs),
@@ -399,6 +403,8 @@ export const transmissionsRelations = relations(transmissions, ({ one, many }) =
   recording: one(streamRecordings),
   transcriptSegments: many(transcriptSegments),
   moments: many(transmissionMoments),
+  liveChatMessages: many(liveChatMessages),
+  liveChatSegmentStats: many(liveChatSegmentStats),
   clips: many(clips),
   assets: many(assets),
   aiUsageEvents: many(aiUsageEvents),
@@ -455,6 +461,23 @@ export const transmissionMomentsRelations = relations(transmissionMoments, ({ on
   clip: one(clips, {
     fields: [transmissionMoments.clipId],
     references: [clips.id],
+  }),
+}));
+
+// ── live chat relations (F1: comentarios + stats de ventana) ─────────────────
+export const liveChatMessagesRelations = relations(liveChatMessages, ({ one }) => ({
+  tenant: one(tenants, { fields: [liveChatMessages.tenantId], references: [tenants.id] }),
+  transmission: one(transmissions, {
+    fields: [liveChatMessages.transmissionId],
+    references: [transmissions.id],
+  }),
+}));
+
+export const liveChatSegmentStatsRelations = relations(liveChatSegmentStats, ({ one }) => ({
+  tenant: one(tenants, { fields: [liveChatSegmentStats.tenantId], references: [tenants.id] }),
+  transmission: one(transmissions, {
+    fields: [liveChatSegmentStats.transmissionId],
+    references: [transmissions.id],
   }),
 }));
 

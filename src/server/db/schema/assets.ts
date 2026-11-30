@@ -15,7 +15,8 @@ import { transmissions } from './transmissions.js';
 /**
  * assets — ledger editorial unificado (PF-10, Épica F — cierra la épica).
  *
- * Una fila por artefacto generado: `kind` = clip | note | flyer | post.
+ * Una fila por artefacto generado: `kind` = clip | note | flyer | post |
+ * image (F3.1 — imágenes producidas por `imageSourceResolver`).
  * Es una CAPA NUEVA sobre `clips` y `publications` — no las reemplaza ni las
  * migra: los 9 slices anteriores siguen consumiendo las tablas legacy y el
  * ledger se puebla por `syncAssets` (write-through al transicionar). Un
@@ -43,7 +44,8 @@ import { transmissions } from './transmissions.js';
  * transición.
  *
  * `payload` es kind-specific: clip→{videoPath, duration}, note→{content},
- * flyer→{flyerPath, quoteIndex}, post→{network, copy, hashtags}.
+ * flyer→{flyerPath, quoteIndex}, post→{network, copy, hashtags},
+ * image→{imagePath, imageSource, ...} (ver imageSourceResolver).
  */
 export const assets = pgTable(
   'assets',

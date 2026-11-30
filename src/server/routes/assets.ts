@@ -27,6 +27,27 @@
  *   REPROCESO del clip (kind 'reframe' — ver comentario inline).
  *   202 / 400 / 404 / 422.
  *
+ *   POST /upload-image (multipart 'file') → persiste el binario en
+ *   output/ y lo registra como asset `kind='image'` draft (F3.3). El
+ *   ref_id es uuidv5 del contenido — mismo archivo, misma fila
+ *   (idempotente). 201 { asset } / 400 sin archivo o no-imagen.
+ *
+ *   POST /:id/regenerate-image → note: corre `resolveImageSource` con el
+ *   contexto de la publicación (pre-valida que exista ANTES de gastar
+ *   provider/archivos) y escribe `image_path`/`image_url` en la fila
+ *   fuente + entrada `image_edit` en su historial;
+ *   image: re-resuelve SALTANDO la etapa 'asset' (`skipStages`) —
+ *   regenerar produce imagen nueva, no re-elige aprobados (self=no-op,
+ *   otro=swap de choose-image) — y mergea el nuevo
+ *   `imagePath`/`publicPath`/`imageSource` en su payload (si cuelga de
+ *   una publicación también hace write-through + historial).
+ *   202 / 400 / 404 / 422.
+ *
+ *   POST /:id/choose-image { publicationId } → asigna un asset
+ *   `kind='image'` como imagen de una publicación del tenant
+ *   (write-through de `image_path`/`image_url`). 200 { publication } /
+ *   400 / 404 / 422.
+ *
  * Aislamiento: el tenant sale SIEMPRE de `req.auth!.tenantId` — un asset
  * ajeno ⇒ 404 (no se distingue "no existe" de "es de otro").
  *
@@ -34,7 +55,13 @@
  * pisan con el store en memoria; el router se monta en una app express
  * efímera sin tocar Neon.
  */
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { dirname } from 'node:path';
+
 import { Router, type Request, type Response } from 'express';
+import multer from 'multer';
+import { v4 as uuidv4 } from 'uuid';
 
 import { requireAuth } from '../middleware/auth.js';
 import { AppError } from '../lib/errors.js';
@@ -52,7 +79,23 @@ import { generateTextWithFallback } from '../services/aiSdkService.js';
 import { clipRenderQueueService, type ClipRenderJob } from '../services/clipRenderQueueService.js';
 import { generateImage, type GenerateImageResult } from '../services/imageModelService.js';
 import { getClipById } from '../services/clipService.js';
-import { updatePublicationContent } from '../services/databaseService.js';
+import {
+    addEditHistoryEntry,
+    getReviewPublicationById,
+    updatePublicationContent,
+} from '../services/databaseService.js';
+import type { EditHistoryEntry } from '../../shared/types.js';
+import {
+    imageAssetRefId,
+    resolveImageSource,
+    type ResolveImageSourceInput,
+    type ResolvedImageSource,
+} from '../services/imageSourceResolver.js';
+import {
+    imagePathFromPayload,
+    persistImage,
+    sniffImageExt,
+} from '../services/articleImageService.js';
 
 export const assetsRouter = Router();
 
@@ -70,8 +113,84 @@ export const assetsAiRouteDeps: {
     regenerateImage?: (input: { tenantId: string; prompt: string }) => Promise<GenerateImageResult>;
     getClip?: (clipId: string, tenantId: string) => Promise<unknown | null>;
     /** Write-through de la edición aplicada a la fila fuente (`publications`). */
-    updatePublicationContent?: (id: string, tenantId: string, updates: { content?: string }) => Promise<unknown | null>;
+    updatePublicationContent?: (
+        id: string,
+        tenantId: string,
+        updates: { content?: string; imagePath?: string; imageUrl?: string },
+    ) => Promise<unknown | null>;
+    /**
+     * F3.3: cadena de resolución de imagen — default `resolveImageSource`
+     * (person→asset→web→ai→placeholder). Los tests inyectan un fake sin
+     * red ni DB.
+     */
+    resolveImage?: (
+        input: ResolveImageSourceInput,
+    ) => Promise<ResolvedImageSource>;
+    /** F3.3: directorio donde el upload persiste la imagen (tests: tmpdir). */
+    uploadOutputDir?: string;
+    /** F3.3: generador de ids del nombre de archivo (tests deterministas). */
+    uploadNewId?: () => string;
+    /**
+     * F3.3: get de publicación — pre-valida que la fila fuente exista
+     * ANTES de correr la cadena de resolución (provider + archivos).
+     */
+    getPublication?: (id: string, tenantId: string) => Promise<unknown | null>;
+    /** F3.3: append al historial de edición de la publicación (image swap). */
+    addEditHistory?: (
+        id: string,
+        tenantId: string,
+        entry: EditHistoryEntry,
+    ) => Promise<unknown | null>;
 } = {};
+
+// ------------------------------------------------------------------
+// F3.3 — multer del upload de imágenes al ledger.
+//
+// Mismo patrón que persons.ts: memoryStorage (una imagen editorial no es
+// un video — entra en RAM sin problema) + límite propio + error mapeado
+// a 400 legible. El tamaño tope es el mismo que acepta el pipeline desde
+// la web (`MAX_IMAGE_BYTES` de articleImageService: 12MB). La extensión
+// REAL la decide `sniffImageExt` (magic bytes) — el mimetype declarado
+// sólo filtra obvios; un `.exe` renombrado `.png` cae en el sniff.
+// ------------------------------------------------------------------
+const UPLOAD_IMAGE_MAX_BYTES = 12 * 1024 * 1024;
+
+const imageUpload = multer({
+    storage: multer.memoryStorage(),
+    limits: { fileSize: UPLOAD_IMAGE_MAX_BYTES },
+    fileFilter: (_req, file, cb) => {
+        if (file.mimetype.startsWith('image/')) {
+            cb(null, true);
+        } else {
+            cb(new Error('Solo se aceptan archivos de imagen'));
+        }
+    },
+});
+
+/** Multer single('file') con el error ya mapeado a 400 (patrón persons.ts). */
+function imageUploadSingle(req: Request, res: Response, next: () => void): void {
+    imageUpload.single('file')(req, res, (err: unknown) => {
+        if (err) {
+            const message =
+                err instanceof multer.MulterError && err.code === 'LIMIT_FILE_SIZE'
+                    ? 'La imagen supera el máximo de 12MB'
+                    : err instanceof Error
+                      ? err.message
+                      : 'Archivo inválido';
+            res.status(400).json({ error: message });
+            return;
+        }
+        next();
+    });
+}
+
+const DEFAULT_UPLOAD_OUTPUT_DIR = path.resolve(
+    dirname(fileURLToPath(import.meta.url)),
+    '..',
+    '..',
+    '..',
+    'output',
+);
 
 const UUID_RE =
     /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -103,7 +222,7 @@ assetsRouter.get(
             if (q.kind !== undefined) {
                 if (typeof q.kind !== 'string' || !isAssetKind(q.kind)) {
                     res.status(400).json({
-                        error: "kind inválido ('clip'|'note'|'flyer'|'post')",
+                        error: "kind inválido ('clip'|'note'|'flyer'|'post'|'image')",
                     });
                     return;
                 }
@@ -399,3 +518,335 @@ assetsRouter.post('/:id/regenerate', requireAuth, async (req: Request, res: Resp
         handleError(res, error, 'Error al solicitar regeneracion del asset');
     }
 });
+
+// ------------------------------------------------------------------
+// POST /api/assets/upload-image — F3.3: sube una imagen editorial al
+// ledger. El binario se valida como raster real (magic bytes), se
+// persiste en output/ y se registra como `kind='image'` en 'draft' —
+// igual que las imágenes que produce el resolver, una imagen nueva sólo
+// entra al pool de fuentes cuando un humano la aprueba (la cadena F3.1
+// consume únicamente 'approved'). ref_id = uuidv5(sha256(bytes)) —
+// subir el mismo archivo dos veces actualiza la MISMA fila (idempotente).
+// ------------------------------------------------------------------
+assetsRouter.post(
+    '/upload-image',
+    requireAuth,
+    (req: Request, res: Response, next: () => void) =>
+        imageUploadSingle(req, res, next),
+    async (req: Request, res: Response) => {
+        try {
+            const tenantId = req.auth!.tenantId;
+            const file = req.file;
+            if (!file || file.buffer.length === 0) {
+                res.status(400).json({ error: 'Se requiere el archivo (campo "file")' });
+                return;
+            }
+            // Los bytes son la verdad — el mimetype declarado no basta.
+            if (sniffImageExt(file.buffer) === null) {
+                res.status(400).json({ error: 'El archivo no es una imagen reconocida' });
+                return;
+            }
+
+            const outputDir =
+                assetsAiRouteDeps.uploadOutputDir ?? DEFAULT_UPLOAD_OUTPUT_DIR;
+            const newId = assetsAiRouteDeps.uploadNewId ?? uuidv4;
+            const saved = persistImage(outputDir, newId, file.buffer);
+
+            const body = (req.body ?? {}) as Record<string, unknown>;
+            const title =
+                typeof body.title === 'string' && body.title.trim()
+                    ? body.title.trim()
+                    : (file.originalname ?? null);
+
+            const store = assetsRouteDeps.store ?? createDrizzleAssetStore();
+            const asset = await store.upsertAsset({
+                tenantId,
+                kind: 'image',
+                sourceTable: 'assets',
+                refId: imageAssetRefId(file.buffer),
+                title,
+                status: 'draft',
+                payload: {
+                    imagePath: saved.path,
+                    publicPath: saved.publicPath,
+                    imageSource: 'upload',
+                },
+            });
+            res.status(201).json({ asset });
+        } catch (error) {
+            handleError(res, error, 'Error al subir la imagen');
+        }
+    },
+);
+
+// ------------------------------------------------------------------
+// POST /api/assets/:id/regenerate-image — F3.3: corre la cadena
+// `resolveImageSource` (sin lógica nueva — se consume tal cual):
+//
+//   - note (source_table='publications'): PRE-VALIDA que la publicación
+//     exista antes de gastar provider/archivos; resuelve con su contexto
+//     (refId → publicationId, payload.content, title) y escribe
+//     `image_path`/`image_url` en la fila fuente + entrada `image_edit`
+//     en su historial — el picker de ReviewPage la ve al instante. El
+//     resolver además registra/upsertea el asset kind='image' derivado.
+//   - image: re-resuelve con su propio contexto (transmissionId,
+//     publicationId del payload si lo tiene) SALTANDO la etapa 'asset'
+//     (`skipStages`) — regenerar produce una imagen NUEVA: re-elegirse a
+//     sí mismo sería un no-op silencioso y re-elegir otro aprobado es un
+//     swap, que es trabajo de choose-image. Mergea
+//     `imagePath`/`publicPath`/`imageSource` en payload; si cuelga de una
+//     publicación también hace write-through + historial. La imagen
+//     producida se registra como su propia fila del ledger (F3.1) —
+//     puede aparecer una fila extra en la bandeja, es la traza.
+// ------------------------------------------------------------------
+assetsRouter.post(
+    '/:id/regenerate-image',
+    requireAuth,
+    async (req: Request, res: Response) => {
+        try {
+            const tenantId = req.auth!.tenantId;
+            if (!UUID_RE.test(req.params.id)) {
+                res.status(400).json({ error: 'id invalido (uuid)' });
+                return;
+            }
+            const store = assetsRouteDeps.store ?? createDrizzleAssetStore();
+            const asset = await store.getAsset(req.params.id, tenantId);
+            if (!asset) {
+                res.status(404).json({ error: 'Asset no encontrado', code: 'asset_not_found' });
+                return;
+            }
+
+            const isNote =
+                asset.kind === 'note' && asset.sourceTable === 'publications';
+            if (!isNote && asset.kind !== 'image') {
+                res.status(422).json({
+                    error: 'Este tipo de asset no admite regeneracion de imagen',
+                    code: 'regeneration_unsupported',
+                });
+                return;
+            }
+
+            const payloadPublicationId =
+                typeof asset.payload.publicationId === 'string' &&
+                UUID_RE.test(asset.payload.publicationId)
+                    ? asset.payload.publicationId
+                    : null;
+
+            // Pre-validación: la nota apunta a una publicación viva ANTES
+            // de correr la cadena (web/IA gastan provider y escriben
+            // archivos que quedarían huérfanos si la fila no existe).
+            const getPub =
+                assetsAiRouteDeps.getPublication ?? getReviewPublicationById;
+            if (isNote) {
+                const existing = await getPub(asset.refId, tenantId);
+                if (!existing) {
+                    res.status(404).json({
+                        error: 'Publicacion asociada no encontrada',
+                        code: 'publication_not_found',
+                    });
+                    return;
+                }
+            }
+
+            const input: ResolveImageSourceInput = {
+                tenantId,
+                transmissionId: asset.transmissionId,
+                title: asset.title ?? '',
+                content:
+                    typeof asset.payload.content === 'string'
+                        ? asset.payload.content
+                        : '',
+                publicationId: isNote ? asset.refId : payloadPublicationId,
+                // Self-regeneration: la etapa 'asset' sólo RE-ELIGE
+                // aprobados existentes — elegirse a sí mismo es un no-op
+                // silencioso y elegir otro es un swap (trabajo de
+                // choose-image). Regenerar = producir imagen nueva.
+                ...(asset.kind === 'image'
+                    ? { skipStages: ['asset' as const] }
+                    : {}),
+            };
+            const resolveImage =
+                assetsAiRouteDeps.resolveImage ?? resolveImageSource;
+            const result = await resolveImage(input);
+
+            const updatePub =
+                assetsAiRouteDeps.updatePublicationContent ??
+                updatePublicationContent;
+            const addHistory =
+                assetsAiRouteDeps.addEditHistory ?? addEditHistoryEntry;
+            if (isNote) {
+                // El write-through NO filtra por status de la publicación:
+                // el swap de imagen es intencional post-review — la imagen
+                // no es contenido editorial nuevo, es presentación de la
+                // nota ya revisada (approved/published/rejected igual).
+                const publication = await updatePub(asset.refId, tenantId, {
+                    imagePath: result.path,
+                    imageUrl: result.publicPath,
+                });
+                if (!publication) {
+                    res.status(404).json({
+                        error: 'Publicacion asociada no encontrada',
+                        code: 'publication_not_found',
+                    });
+                    return;
+                }
+                await addHistory(asset.refId, tenantId, {
+                    action: 'image_edit',
+                    prompt: `Imagen regenerada por cadena de fuentes (${result.source})`,
+                    timestamp: new Date().toISOString(),
+                    by: req.auth!.userId,
+                });
+                res.status(202).json({
+                    status: 'resolved',
+                    source: result.source,
+                    path: result.path,
+                    publicPath: result.publicPath,
+                    assetLedgerId: result.assetLedgerId,
+                });
+                return;
+            }
+
+            // kind='image': merge del archivo nuevo en el payload del asset.
+            const patch: Record<string, unknown> = {
+                imagePath: result.path,
+                publicPath: result.publicPath,
+                imageSource: result.source,
+            };
+            if (result.sourceUrl) patch.sourceUrl = result.sourceUrl;
+            if (result.model) patch.model = result.model;
+            const updated = await store.updateAssetPayload(
+                asset.id,
+                tenantId,
+                patch,
+            );
+            if (!updated) {
+                throw new AppError('Asset no encontrado', 404, 'asset_not_found');
+            }
+            // Si el asset cuelga de una publicación, la imagen nueva se
+            // escribe también en la fila fuente — la nota la muestra.
+            // Mismo criterio que la nota: sin gate de status — el swap de
+            // imagen es presentación post-review, no contenido nuevo.
+            if (payloadPublicationId) {
+                const publication = await updatePub(payloadPublicationId, tenantId, {
+                    imagePath: result.path,
+                    imageUrl: result.publicPath,
+                });
+                if (publication) {
+                    await addHistory(payloadPublicationId, tenantId, {
+                        action: 'image_edit',
+                        prompt: `Imagen regenerada por cadena de fuentes (${result.source})`,
+                        timestamp: new Date().toISOString(),
+                        by: req.auth!.userId,
+                    });
+                }
+            }
+            res.status(202).json({
+                status: 'resolved',
+                source: result.source,
+                path: result.path,
+                publicPath: result.publicPath,
+                asset: updated,
+                assetLedgerId: result.assetLedgerId,
+            });
+        } catch (error) {
+            handleError(res, error, 'Error al regenerar la imagen del asset');
+        }
+    },
+);
+
+// ------------------------------------------------------------------
+// POST /api/assets/:id/choose-image — F3.3: asigna un asset `kind='image'`
+// APROBADO como imagen de una publicación. La UI lista los aprobados
+// (`GET /?kind=image&status=approved`) y elige uno; acá se revalida el
+// estado (elegir un draft saltaría el review), que el asset exponga una
+// imagen usable (`imagePathFromPayload` — existe el archivo y firma como
+// raster) y se hace write-through a `publications.image_path`/`image_url`,
+// que es lo que consume ReviewPage y los publishers.
+// ------------------------------------------------------------------
+assetsRouter.post(
+    '/:id/choose-image',
+    requireAuth,
+    async (req: Request, res: Response) => {
+        try {
+            const tenantId = req.auth!.tenantId;
+            if (!UUID_RE.test(req.params.id)) {
+                res.status(400).json({ error: 'id invalido (uuid)' });
+                return;
+            }
+            const body = (req.body ?? {}) as Record<string, unknown>;
+            if (
+                typeof body.publicationId !== 'string' ||
+                !UUID_RE.test(body.publicationId)
+            ) {
+                res.status(400).json({ error: 'publicationId es obligatorio (uuid)' });
+                return;
+            }
+
+            const store = assetsRouteDeps.store ?? createDrizzleAssetStore();
+            const asset = await store.getAsset(req.params.id, tenantId);
+            if (!asset) {
+                res.status(404).json({ error: 'Asset no encontrado', code: 'asset_not_found' });
+                return;
+            }
+            if (asset.kind !== 'image') {
+                res.status(422).json({
+                    error: 'El asset no es una imagen',
+                    code: 'not_an_image',
+                });
+                return;
+            }
+            // El contrato F3.1 sólo habilita al pool lo que un humano
+            // aprobó — elegir un draft saltaría el review.
+            if (asset.status !== 'approved') {
+                res.status(422).json({
+                    error: 'La imagen debe estar aprobada para elegirse',
+                    code: 'image_not_approved',
+                });
+                return;
+            }
+            const imagePath = imagePathFromPayload(asset.payload);
+            if (!imagePath) {
+                res.status(422).json({
+                    error: 'El asset no expone una imagen usable',
+                    code: 'image_not_usable',
+                });
+                return;
+            }
+            const publicPath =
+                typeof asset.payload.publicPath === 'string' &&
+                asset.payload.publicPath.trim()
+                    ? asset.payload.publicPath
+                    : `/output/${path.basename(imagePath)}`;
+
+            const updatePub =
+                assetsAiRouteDeps.updatePublicationContent ??
+                updatePublicationContent;
+            // El swap de imagen NO filtra por status de la publicación:
+            // es intencional post-review — la imagen no es contenido
+            // editorial nuevo (el texto ya pasó revisión), es
+            // presentación; aplica aunque esté approved/published/rejected.
+            const publication = await updatePub(body.publicationId, tenantId, {
+                imagePath,
+                imageUrl: publicPath,
+            });
+            if (!publication) {
+                res.status(404).json({
+                    error: 'Publicacion no encontrada',
+                    code: 'publication_not_found',
+                });
+                return;
+            }
+            const addHistory =
+                assetsAiRouteDeps.addEditHistory ?? addEditHistoryEntry;
+            await addHistory(body.publicationId, tenantId, {
+                action: 'image_edit',
+                prompt: `Imagen elegida del ledger: ${asset.title ?? asset.id}`,
+                timestamp: new Date().toISOString(),
+                by: req.auth!.userId,
+            });
+            res.status(200).json({ publication });
+        } catch (error) {
+            handleError(res, error, 'Error al asignar la imagen');
+        }
+    },
+);

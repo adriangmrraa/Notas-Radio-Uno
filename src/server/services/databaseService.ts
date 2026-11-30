@@ -760,10 +760,13 @@ export async function createAgent(
 }
 
 export async function getAgent(id: string, tenantId?: string): Promise<unknown> {
+  // F4.3 — tenant_id siempre en el WHERE: un id ajeno devuelve null, nunca
+  // la fila (antes el parámetro existía pero no se filtraba).
+  const tid = tenantId ?? getSystemTenantId();
   const rows = await db
     .select()
     .from(customAgents)
-    .where(eq(customAgents.id, id))
+    .where(and(eq(customAgents.id, id), eq(customAgents.tenantId, tid)))
     .limit(1);
   return rows[0] ? mapAgent(rows[0]) : null;
 }
@@ -797,19 +800,22 @@ export async function updateAgent(id: string, data: Record<string, unknown>, ten
 
   updateData.updatedAt = new Date();
 
+  const tid = tenantId ?? getSystemTenantId();
   const rows = await db
     .update(customAgents)
     .set(updateData)
-    .where(eq(customAgents.id, id))
+    .where(and(eq(customAgents.id, id), eq(customAgents.tenantId, tid)))
     .returning();
 
   return rows[0] ? mapAgent(rows[0]) : null;
 }
 
-export async function deleteAgent(id: string): Promise<boolean> {
+export async function deleteAgent(id: string, tenantId?: string): Promise<boolean> {
+  // F4.3 — el delete también filtra por tenant_id.
+  const tid = tenantId ?? getSystemTenantId();
   const result = await db
     .delete(customAgents)
-    .where(eq(customAgents.id, id))
+    .where(and(eq(customAgents.id, id), eq(customAgents.tenantId, tid)))
     .returning({ id: customAgents.id });
   return result.length > 0;
 }
@@ -837,4 +843,6 @@ function mapAgent(row: typeof customAgents.$inferSelect): unknown {
 // Pipeline Config — retirada en Épica J (PJ-03): la tabla `pipeline_configs`
 // sólo la consumía el motor legacy. La superficie viva de configuración de
 // agentes pasa por las rutas de agents.
+// `findRecentPublications` (helper del deduplicationService legacy) murió con
+// su único caller en PJ-03.
 // ---------------------------------------------------------------------------
