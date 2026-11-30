@@ -112,8 +112,8 @@ periodistapp/
 │   │   ├── db/                         # Drizzle: index (pool Neon), schema/, migrate.ts
 │   │   ├── middleware/                 # auth, authz, requestId
 │   │   ├── lib/                        # logger, errors, binaries, FSM, helpers puros
-│   │   ├── routes/                     # ~35 módulos REST: transmissions, live, pipelineConfig
-│   │   │                               # (editor visual), meta, generate, clips, publishJobs,
+│   │   ├── routes/                     # ~35 módulos REST: transmissions, live,
+│   │   │                               # meta, generate, clips, publishJobs,
 │   │   │                               # socialConnections, billing, admin, history, settings…
 │   │   └── services/                   # ~60 servicios con DI por dominio:
 │   │       # transmissions engine: transmissionSchedulerService, streamRecorderService,
