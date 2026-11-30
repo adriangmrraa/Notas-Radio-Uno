@@ -301,7 +301,7 @@ const { rows: enumRows } = await db.query(`
   ORDER BY t.typname, e.enumsortorder
 `);
 const expectedEnums = {
-  TransmissionSource: ['live_capture', 'vod_upload', 'manual'],
+  TransmissionSource: ['live_capture', 'vod_upload', 'manual', 'article'],
   TransmissionStatus: ['scheduled', 'waiting', 'live', 'processing', 'done', 'error', 'canceled'],
 };
 const gotEnums = {};
