@@ -1,4 +1,0 @@
-PASS [smoke-boot] sin JWT_SECRET → fail-fast
-PASS [smoke-boot] DB inalcanzable → boot muere en migraciones
-SKIP [smoke-boot] caso boot real — setear SMOKE_DATABASE_URL para habilitarlo
-[smoke-boot] OK — todos los checks pasaron

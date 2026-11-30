@@ -53,18 +53,37 @@ Detalle completo: `git diff --stat 39d1bfb..4486f1c`.
 
 | Gate | Comando | Exit | Evidencia |
 |---|---|---|---|
-| Instalación | `npm ci` | **0** | 1005 paquetes; postinstall-remotion OK. Log: `.integ-npm-ci.log` |
-| Typecheck | `npx tsc --noEmit` | **0** | sin errores (salida vacía). Log: `.integ-tsc.log` |
-| Build | `npm run build` | **0** | vite ✓ 1850 módulos; `tsc -p tsconfig.server.json` ✓; `drizzle-kit generate` → "No schema changes, nothing to migrate". Log: `.integ-build.log` |
-| Tests | `npx vitest run` | **0** | `Test Files 59 passed (59)`, `Tests 1081 passed (1081)` — confirma el conteo del reviewer (59/1081). Duración 47.03s. Log: `.integ-vitest.log` |
-| Whitespace | `git diff --check` | **0** | limpio; también `git diff --check 39d1bfb..4486f1c` → 0. Log: `.integ-diffcheck.log` |
-| Smoke boot | `node scripts/smoke-boot.mjs` | **0** | PASS fail-fast sin `JWT_SECRET`; PASS DB inalcanzable muere en migraciones; SKIP boot real (sin `SMOKE_DATABASE_URL`, skip by-design). Log: `.integ-smoke.log` |
-| Migraciones | `node scripts/verify-migration-pglite.mjs` | **0** | 23 migraciones aplican en PGlite (0000–0022) + re-aplicación idempotente verificada. Log: `.integ-migrations.log` |
+| Instalación | `npm ci` | **0** | 1005 paquetes; postinstall-remotion OK |
+| Typecheck | `npx tsc --noEmit` | **0** | sin errores (salida vacía) |
+| Build | `npm run build` | **0** | vite ✓ 1850 módulos; `tsc -p tsconfig.server.json` ✓; `drizzle-kit generate` → "No schema changes, nothing to migrate" |
+| Tests | `npx vitest run` | **0** | `Test Files 59 passed (59)`, `Tests 1081 passed (1081)` — confirma el conteo del reviewer (59/1081). Duración 47.03s |
+| Whitespace | `git diff --check` | **0** | limpio; `git diff --check 39d1bfb..4486f1c` → 0 y `git diff --check origin/master..HEAD` → 0 (ver "Corrección" abajo) |
+| Smoke boot | `node scripts/smoke-boot.mjs` | **0** | PASS fail-fast sin `JWT_SECRET`; PASS DB inalcanzable muere en migraciones; SKIP boot real (sin `SMOKE_DATABASE_URL`, skip by-design) |
+| Migraciones | `node scripts/verify-migration-pglite.mjs` | **0** | 23 migraciones aplican en PGlite (0000–0022) + re-aplicación idempotente verificada |
 | Árbol limpio | `git status --porcelain --untracked-files=all` | **vacío** | verificado al final, post-commit del reporte |
 
 Todos los gates corrieron frescos en este worktree y contexto — no se reutilizó
 evidencia del review previo (`docs/REVIEW-EPICA-J.md`), cuyos números se
-reprodujeron exactamente.
+reprodujeron exactamente. Los logs crudos de cada gate se capturaron en
+archivos `.integ-*.log` durante la ejecución; la evidencia que queda
+versionada es esta tabla (ver "Corrección").
+
+## Corrección (post-reporte)
+
+La versión inicial de este reporte commiteó los logs `.integ-*.log` como
+evidencia, siguiendo la convención `.ph07-*.log`. Error propio: esos logs
+llevan líneas en blanco al final (salida cruda de vitest/npm) y rompían el
+gate de whitespace sobre el rango — `git diff --check origin/master..HEAD`
+devolvía **exit 2** con `.integ-vitest.log:225: new blank line at EOF`.
+
+Se retiraron los 7 logs del árbol y del índice (borrados, no sólo
+`--cached`) en el commit de esta corrección. Verificado después:
+
+- `git diff --check origin/master..HEAD` → **exit 0**
+- `git status --porcelain --untracked-files=all` → **vacío**
+
+La evidencia de gates queda inline en la tabla de arriba (exit codes +
+conteos), que es lo que el brief pedía reportar.
 
 ## Migraciones
 
