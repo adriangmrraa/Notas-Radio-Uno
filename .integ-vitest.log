@@ -1,0 +1,225 @@
+
+[1m[46m RUN [49m[22m [36mv3.2.4 [39m[90mC:/Users/Asus/orca/workspaces/periodistapp/epica-j-integ-20261129[39m
+
+[90mstderr[2m | tests/publishJobs.test.ts[2m > [22m[2mpublishWorker — claim + publishPost + mapping Zernio[2m > [22m[2m(b) publica mandando la Idempotency-Key de la fila y content/media/target
+[22m[39m[PublishWorker] syncSourceStatus: publication 22222222-2222-4222-8222-222222222222 a 'published' falló: __vite_ssr_import_0__.db.update is not a function
+
+[90mstderr[2m | tests/publishJobs.test.ts[2m > [22m[2mpublishWorker — claim + publishPost + mapping Zernio[2m > [22m[2m(c) 200 replay idempotente → publica igual (post.status published)
+[22m[39m[PublishWorker] syncSourceStatus: publication 22222222-2222-4222-8222-222222222222 a 'published' falló: __vite_ssr_import_0__.db.update is not a function
+
+[90mstderr[2m | tests/publishJobs.test.ts[2m > [22m[2mpublishWorker — claim + publishPost + mapping Zernio[2m > [22m[2mel claim es global pero respeta next_attempt_at futuro
+[22m[39m[PublishWorker] syncSourceStatus: publication 22222222-2222-4222-8222-222222222222 a 'published' falló: __vite_ssr_import_0__.db.update is not a function
+
+ [32m✓[39m tests/publishMentions.test.ts [2m([22m[2m37 tests[22m[2m)[22m[33m 377[2mms[22m[39m
+[90mstdout[2m | tests/publishJobs.test.ts[2m > [22m[2minitPublishWorker — guard de una sola instancia[2m > [22m[2muna segunda init se ignora con warning
+[22m[39m[PublishWorker] Inicializado — claim cada 10000 ms
+
+ [32m✓[39m tests/publishJobs.test.ts [2m([22m[2m38 tests[22m[2m)[22m[33m 389[2mms[22m[39m
+ [32m✓[39m tests/assets.test.ts [2m([22m[2m43 tests[22m[2m)[22m[33m 470[2mms[22m[39m
+[90mstderr[2m | tests/transmissionScheduler.test.ts[2m > [22m[2mdispatch con live al aire[2m > [22m[2mcrea la corrida live_capture, la pasa a live y arranca la grabación
+[22m[39m[ERROR] 2026-11-30T02:56:44.937Z [TransmissionScheduler] purga de retención falló err={ name: 'TypeError', message: 'executor.select is not a function', stack: 'TypeError: executor.select is not a function\n    at Object.listExpiredCandidates (C:\\Users\\Asus\\orca\\workspaces\\periodistapp\\epica-j-integ-20261129\\src\\server\\services\\rawRetentionService.ts:175:10)\n    at purgeExpiredRecordings (C:\\Users\\Asus\\orca\\workspaces\\periodistapp\\epica-j-integ-20261129\\src\\server\\services\\rawRetentionService.ts:363:28)\n    at Object.purgeRetention (C:\\Users\\Asus\\orca\\workspaces\\periodistapp\\epica-j-integ-20261129\\src\\server\\services\\transmissionSchedulerService.ts:669:51)\n    at Module.checkAndRunScheduledTransmissions (C:\\Users\\Asus\\orca\\workspaces\\periodistapp\\epica-j-integ-20261129\\src\\server\\services\\transmissionSchedulerService.ts:1322:36)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)\n    at C:\\Users\\Asus\\orca\\workspaces\\periodistapp\\epica-j-integ-20261129\\tests\\transmissionScheduler.test.ts:285:5\n    at file:///C:/Users/Asus/orca/workspaces/periodistapp/epica-j-integ-20261129/node_modules/@vitest/runner/dist/chunk-hooks.js:752:20' }
+
+[90mstderr[2m | tests/transmissionScheduler.test.ts[2m > [22m[2mdispatch con live al aire[2m > [22m[2mcrea la corrida live_capture, la pasa a live y arranca la grabación
+[22m[39m[ERROR] 2026-11-30T02:56:44.944Z [TransmissionScheduler] backup de assets falló err={ name: 'TypeError', message: 'executor.select is not a function', stack: 'TypeError: executor.select is not a function\n    at Object.listAssetSources (C:\\Users\\Asus\\orca\\workspaces\\periodistapp\\epica-j-integ-20261129\\src\\server\\services\\assetBackupService.ts:310:10)\n    at syncAssetBackups (C:\\Users\\Asus\\orca\\workspaces\\periodistapp\\epica-j-integ-20261129\\src\\server\\services\\assetBackupService.ts:580:28)\n    at Object.syncBackup (C:\\Users\\Asus\\orca\\workspaces\\periodistapp\\epica-j-integ-20261129\\src\\server\\services\\transmissionSchedulerService.ts:670:43)\n    at Module.checkAndRunScheduledTransmissions (C:\\Users\\Asus\\orca\\workspaces\\periodistapp\\epica-j-integ-20261129\\src\\server\\services\\transmissionSchedulerService.ts:1355:36)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)\n    at C:\\Users\\Asus\\orca\\workspaces\\periodistapp\\epica-j-integ-20261129\\tests\\transmissionScheduler.test.ts:285:5\n    at file:///C:/Users/Asus/orca/workspaces/periodistapp/epica-j-integ-20261129/node_modules/@vitest/runner/dist/chunk-hooks.js:752:20' }
+
+[90mstdout[2m | tests/transmissionScheduler.test.ts[2m > [22m[2mreconcileOrphanedRuns[2m > [22m[2mlive con grabación abierta dentro de la ventana → cierra segmentos, interrupted→reanuda MISMO recording y la corrida sigue live
+[22m[39m[INFO] 2026-11-30T02:56:45.064Z [TransmissionScheduler] reanudando grabación huérfana tenantId=00000000-0000-4000-8000-00000000000a transmissionId=tx-viva recordingId=rec-1 outageMs=120000 nextSequence=2
+
+[90mstderr[2m | tests/transmissionScheduler.test.ts[2m > [22m[2mreconcileOrphanedRuns[2m > [22m[2mlive con grabación abierta dentro de la ventana → cierra segmentos, interrupted→reanuda MISMO recording y la corrida sigue live
+[22m[39m[WARN] 2026-11-30T02:56:45.063Z [TransmissionScheduler] grabación huérfana → interrupted tenantId=00000000-0000-4000-8000-00000000000a transmissionId=tx-viva recordingId=rec-1 openSegmentsClosed=1 outageMs=120000
+
+[90mstderr[2m | tests/transmissionScheduler.test.ts[2m > [22m[2mreconcileOrphanedRuns[2m > [22m[2mcorte largo (> ventana) → interrupted terminal, corrida a error con razón, NO reanuda
+[22m[39m[WARN] 2026-11-30T02:56:45.067Z [TransmissionScheduler] grabación huérfana → interrupted tenantId=00000000-0000-4000-8000-00000000000a transmissionId=tx-corte recordingId=rec-2 openSegmentsClosed=1 outageMs=3600000
+
+[90mstderr[2m | tests/transmissionScheduler.test.ts[2m > [22m[2mreconcileOrphanedRuns[2m > [22m[2mventana live ya vencida → terminal aunque el corte sea corto
+[22m[39m[WARN] 2026-11-30T02:56:45.068Z [TransmissionScheduler] grabación huérfana → interrupted tenantId=00000000-0000-4000-8000-00000000000a transmissionId=tx-vencida recordingId=rec-3 openSegmentsClosed=1 outageMs=60000
+
+[90mstdout[2m | tests/transmissionScheduler.test.ts[2m > [22m[2mreconcileOrphanedRuns[2m > [22m[2msegmento abierto sin archivo (stat falla) colapsa a start_ms y el corte se ancla ahí
+[22m[39m[INFO] 2026-11-30T02:56:45.070Z [TransmissionScheduler] reanudando grabación huérfana tenantId=00000000-0000-4000-8000-00000000000a transmissionId=tx-stat recordingId=rec-4 outageMs=300000 nextSequence=1
+
+[90mstderr[2m | tests/transmissionScheduler.test.ts[2m > [22m[2mreconcileOrphanedRuns[2m > [22m[2msegmento abierto sin archivo (stat falla) colapsa a start_ms y el corte se ancla ahí
+[22m[39m[WARN] 2026-11-30T02:56:45.070Z [TransmissionScheduler] grabación huérfana → interrupted tenantId=00000000-0000-4000-8000-00000000000a transmissionId=tx-stat recordingId=rec-4 openSegmentsClosed=1 outageMs=300000
+
+[90mstdout[2m | tests/transmissionScheduler.test.ts[2m > [22m[2mreconcileOrphanedRuns[2m > [22m[2muna grabación interrupted de un sweep previo se reanuda igual (idempotente)
+[22m[39m[INFO] 2026-11-30T02:56:45.072Z [TransmissionScheduler] reanudando grabación huérfana tenantId=00000000-0000-4000-8000-00000000000a transmissionId=tx-reint recordingId=rec-5 outageMs=480000 nextSequence=1
+
+[90mstderr[2m | tests/transmissionScheduler.test.ts[2m > [22m[2mreconcileOrphanedRuns[2m > [22m[2muna grabación interrupted de un sweep previo se reanuda igual (idempotente)
+[22m[39m[WARN] 2026-11-30T02:56:45.072Z [TransmissionScheduler] grabación huérfana → interrupted tenantId=00000000-0000-4000-8000-00000000000a transmissionId=tx-reint recordingId=rec-5 openSegmentsClosed=0 outageMs=480000
+
+[90mstdout[2m | tests/transmissionScheduler.test.ts[2m > [22m[2minitTransmissionScheduler / stopTransmissionScheduler[2m > [22m[2minit registra el intervalo y stop lo limpia sin lanzar
+[22m[39m[INFO] 2026-11-30T02:56:45.077Z [TransmissionScheduler] Inicializado — chequeo cada 60s tickMs=60000
+
+ [32m✓[39m tests/transmissionScheduler.test.ts [2m([22m[2m29 tests[22m[2m)[22m[32m 244[2mms[22m[39m
+ [32m✓[39m tests/publishChannels.test.ts [2m([22m[2m25 tests[22m[2m)[22m[33m 324[2mms[22m[39m
+ [32m✓[39m tests/clipSubtitles.test.ts [2m([22m[2m36 tests[22m[2m)[22m[32m 284[2mms[22m[39m
+[90mstderr[2m | tests/streamRecorderService.test.ts[2m > [22m[2mstartRecording — loop de captura[2m > [22m[2mstream caído → re-resuelve y sigue grabando en el MISMO recordingId
+[22m[39m[WARN] 2026-11-30T02:56:47.400Z [recorder] ffmpeg cayó (intento 1/2); re-resolviendo en 4000 ms… tenantId=00000000-0000-4000-8000-00000000000a transmissionId=00000000-0000-4000-8000-0000000000e1 recordingId=mem-rec-2 attempt=1 maxRetries=2
+
+[90mstderr[2m | tests/streamRecorderService.test.ts[2m > [22m[2mstartRecording — loop de captura[2m > [22m[2mffmpeg en error terminal → status error en recording y transmisión
+[22m[39m[ERROR] 2026-11-30T02:56:47.587Z [recorder] reintentos agotados — grabación terminada con error tenantId=00000000-0000-4000-8000-00000000000a transmissionId=00000000-0000-4000-8000-0000000000e1 recordingId=mem-rec-4 attempt=0 maxRetries=0 lastError=ffmpeg salió con código 1: Server returned 404
+
+[90mstderr[2m | tests/streamRecorderService.test.ts[2m > [22m[2mstartRecording — loop de captura[2m > [22m[2mwatchdog de estancamiento (PI-04)[2m > [22m[2mffmpeg colgado sin output ni segmentos nuevos → lo mata y reintenta en el MISMO recordingId
+[22m[39m[WARN] 2026-11-30T02:56:47.647Z [recorder] ffmpeg estancado — matando el proceso para reintentar tenantId=00000000-0000-4000-8000-00000000000a transmissionId=00000000-0000-4000-8000-0000000000e1 recordingId=mem-rec-5 attempt=0 maxRetries=3 stallTimeoutMs=100
+
+[90mstderr[2m | tests/streamRecorderService.test.ts[2m > [22m[2mstartRecording — loop de captura[2m > [22m[2mwatchdog de estancamiento (PI-04)[2m > [22m[2mffmpeg colgado sin output ni segmentos nuevos → lo mata y reintenta en el MISMO recordingId
+[22m[39m[WARN] 2026-11-30T02:56:47.742Z [recorder] ffmpeg cayó (intento 1/3); re-resolviendo en 4000 ms… tenantId=00000000-0000-4000-8000-00000000000a transmissionId=00000000-0000-4000-8000-0000000000e1 recordingId=mem-rec-5 attempt=1 maxRetries=3
+
+ [32m✓[39m tests/networkVariants.test.ts [2m([22m[2m34 tests[22m[2m)[22m[32m 218[2mms[22m[39m
+[90mstderr[2m | tests/streamRecorderService.test.ts[2m > [22m[2mstartRecording — loop de captura[2m > [22m[2mwatchdog de estancamiento (PI-04)[2m > [22m[2moutput en stderr cuenta como progreso — no mata mientras el proceso habla
+[22m[39m[WARN] 2026-11-30T02:56:47.956Z [recorder] ffmpeg estancado — matando el proceso para reintentar tenantId=00000000-0000-4000-8000-00000000000a transmissionId=00000000-0000-4000-8000-0000000000e1 recordingId=mem-rec-6 attempt=0 maxRetries=3 stallTimeoutMs=120
+
+[90mstderr[2m | tests/streamRecorderService.test.ts[2m > [22m[2mstartRecording — loop de captura[2m > [22m[2mwatchdog de estancamiento (PI-04)[2m > [22m[2moutput en stderr cuenta como progreso — no mata mientras el proceso habla
+[22m[39m[WARN] 2026-11-30T02:56:47.999Z [recorder] ffmpeg cayó (intento 1/3); re-resolviendo en 4000 ms… tenantId=00000000-0000-4000-8000-00000000000a transmissionId=00000000-0000-4000-8000-0000000000e1 recordingId=mem-rec-6 attempt=1 maxRetries=3
+
+[90mstderr[2m | tests/streamRecorderService.test.ts[2m > [22m[2mstartRecording — loop de captura[2m > [22m[2mwatchdog de estancamiento (PI-04)[2m > [22m[2mstall con reintentos agotados → grabación error, segmento abierto cerrado, notify al tenant
+[22m[39m[WARN] 2026-11-30T02:56:48.138Z [recorder] ffmpeg estancado — matando el proceso para reintentar tenantId=00000000-0000-4000-8000-00000000000a transmissionId=00000000-0000-4000-8000-0000000000e1 recordingId=mem-rec-7 attempt=0 maxRetries=0 stallTimeoutMs=60
+
+[90mstderr[2m | tests/streamRecorderService.test.ts[2m > [22m[2mstartRecording — loop de captura[2m > [22m[2mwatchdog de estancamiento (PI-04)[2m > [22m[2mstall con reintentos agotados → grabación error, segmento abierto cerrado, notify al tenant
+[22m[39m[ERROR] 2026-11-30T02:56:48.185Z [recorder] reintentos agotados — grabación terminada con error tenantId=00000000-0000-4000-8000-00000000000a transmissionId=00000000-0000-4000-8000-0000000000e1 recordingId=mem-rec-7 attempt=0 maxRetries=0 lastError=ffmpeg estancado: sin progreso en 60 ms (el segmento abierto no crece y no hay output en stderr)
+
+[90mstderr[2m | tests/streamRecorderService.test.ts[2m > [22m[2mstartRecording — loop de captura[2m > [22m[2mwatchdog de estancamiento (PI-04)[2m > [22m[2msi el proceso no reporta muerte tras SIGKILL, la salida forzada cuenta el intento como fallido
+[22m[39m[WARN] 2026-11-30T02:56:48.212Z [recorder] ffmpeg estancado — matando el proceso para reintentar tenantId=00000000-0000-4000-8000-00000000000a transmissionId=00000000-0000-4000-8000-0000000000e1 recordingId=mem-rec-8 attempt=0 maxRetries=3 stallTimeoutMs=60
+
+ [32m✓[39m tests/socialConnections.test.ts [2m([22m[2m19 tests[22m[2m)[22m[32m 256[2mms[22m[39m
+[90mstderr[2m | tests/streamRecorderService.test.ts[2m > [22m[2mstartRecording — loop de captura[2m > [22m[2mwatchdog de estancamiento (PI-04)[2m > [22m[2msi el proceso no reporta muerte tras SIGKILL, la salida forzada cuenta el intento como fallido
+[22m[39m[WARN] 2026-11-30T02:56:48.260Z [recorder] ffmpeg cayó (intento 1/3); re-resolviendo en 4000 ms… tenantId=00000000-0000-4000-8000-00000000000a transmissionId=00000000-0000-4000-8000-0000000000e1 recordingId=mem-rec-8 attempt=1 maxRetries=3
+
+ [32m✓[39m tests/streamRecorderService.test.ts [2m([22m[2m21 tests[22m[2m)[22m[33m 1214[2mms[22m[39m
+ [32m✓[39m tests/jobQueue.test.ts [2m([22m[2m23 tests[22m[2m)[22m[33m 374[2mms[22m[39m
+[90mstderr[2m | tests/aiUsage.test.ts[2m > [22m[2mregistro de eventos[2m > [22m[2m(3) store caído → recordAiUsageEvent resuelve igual (best-effort)
+[22m[39m[WARN] 2026-11-30T02:56:50.801Z [AiUsage] no se pudo registrar el evento de uso err={ name: 'Error', message: 'insert falló (tabla simulada caída)', stack: 'Error: insert falló (tabla simulada caída)\n    at Object.insertEvent (C:\\Users\\Asus\\orca\\workspaces\\periodistapp\\epica-j-integ-20261129\\tests\\helpers\\memoryAiUsageStore.ts:67:15)\n    at writeEvent (C:\\Users\\Asus\\orca\\workspaces\\periodistapp\\epica-j-integ-20261129\\src\\server\\services\\aiUsageService.ts:185:13)\n    at Module.recordAiUsageEvent (C:\\Users\\Asus\\orca\\workspaces\\periodistapp\\epica-j-integ-20261129\\src\\server\\services\\aiUsageService.ts:209:9)\n    at C:\\Users\\Asus\\orca\\workspaces\\periodistapp\\epica-j-integ-20261129\\tests\\aiUsage.test.ts:303:13\n    at file:///C:/Users/Asus/orca/workspaces/periodistapp/epica-j-integ-20261129/node_modules/@vitest/runner/dist/chunk-hooks.js:155:11\n    at file:///C:/Users/Asus/orca/workspaces/periodistapp/epica-j-integ-20261129/node_modules/@vitest/runner/dist/chunk-hooks.js:752:26\n    at file:///C:/Users/Asus/orca/workspaces/periodistapp/epica-j-integ-20261129/node_modules/@vitest/runner/dist/chunk-hooks.js:1897:20\n    at new Promise (<anonymous>)\n    at runWithTimeout (file:///C:/Users/Asus/orca/workspaces/periodistapp/epica-j-integ-20261129/node_modules/@vitest/runner/dist/chunk-hooks.js:1863:10)\n    at runTest (file:///C:/Users/Asus/orca/workspaces/periodistapp/epica-j-integ-20261129/node_modules/@vitest/runner/dist/chunk-hooks.js:1574:12)' } feature=news-generate provider=deepseek model=deepseek-chat
+
+[90mstderr[2m | tests/aiUsage.test.ts[2m > [22m[2mgateway — chatCompletion registra el evento[2m > [22m[2m(8) provider caído: evento success=false y la llamada sigue el fallback
+[22m[39m[WARN] 2026-11-30T02:56:50.989Z [AI] provider falló, probando el siguiente provider=deepseek err={ name: 'Error', message: 'deepseek 500', stack: 'Error: deepseek 500\n    at C:\\Users\\Asus\\orca\\workspaces\\periodistapp\\epica-j-integ-20261129\\tests\\aiUsage.test.ts:656:44\n    at file:///C:/Users/Asus/orca/workspaces/periodistapp/epica-j-integ-20261129/node_modules/@vitest/runner/dist/chunk-hooks.js:155:11\n    at file:///C:/Users/Asus/orca/workspaces/periodistapp/epica-j-integ-20261129/node_modules/@vitest/runner/dist/chunk-hooks.js:752:26\n    at file:///C:/Users/Asus/orca/workspaces/periodistapp/epica-j-integ-20261129/node_modules/@vitest/runner/dist/chunk-hooks.js:1897:20\n    at new Promise (<anonymous>)\n    at runWithTimeout (file:///C:/Users/Asus/orca/workspaces/periodistapp/epica-j-integ-20261129/node_modules/@vitest/runner/dist/chunk-hooks.js:1863:10)\n    at runTest (file:///C:/Users/Asus/orca/workspaces/periodistapp/epica-j-integ-20261129/node_modules/@vitest/runner/dist/chunk-hooks.js:1574:12)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)\n    at runSuite (file:///C:/Users/Asus/orca/workspaces/periodistapp/epica-j-integ-20261129/node_modules/@vitest/runner/dist/chunk-hooks.js:1729:8)\n    at runSuite (file:///C:/Users/Asus/orca/workspaces/periodistapp/epica-j-integ-20261129/node_modules/@vitest/runner/dist/chunk-hooks.js:1729:8)' }
+
+ [32m✓[39m tests/aiUsage.test.ts [2m([22m[2m26 tests[22m[2m)[22m[32m 217[2mms[22m[39m
+ [32m✓[39m tests/clipRecut.test.ts [2m([22m[2m32 tests[22m[2m)[22m[33m 430[2mms[22m[39m
+[90mstderr[2m | tests/rawRetentionService.test.ts[2m > [22m[2mpurga de retención en el tick del scheduler[2m > [22m[2mcorre la purga en el primer tick (catch-up post-boot) y no en el siguiente
+[22m[39m[ERROR] 2026-11-30T02:56:53.240Z [TransmissionScheduler] backup de assets falló err={ name: 'TypeError', message: 'executor.select is not a function', stack: 'TypeError: executor.select is not a function\n    at Object.listAssetSources (C:\\Users\\Asus\\orca\\workspaces\\periodistapp\\epica-j-integ-20261129\\src\\server\\services\\assetBackupService.ts:310:10)\n    at syncAssetBackups (C:\\Users\\Asus\\orca\\workspaces\\periodistapp\\epica-j-integ-20261129\\src\\server\\services\\assetBackupService.ts:580:28)\n    at Object.syncBackup (C:\\Users\\Asus\\orca\\workspaces\\periodistapp\\epica-j-integ-20261129\\src\\server\\services\\transmissionSchedulerService.ts:670:43)\n    at checkAndRunScheduledTransmissions (C:\\Users\\Asus\\orca\\workspaces\\periodistapp\\epica-j-integ-20261129\\src\\server\\services\\transmissionSchedulerService.ts:1355:36)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)\n    at C:\\Users\\Asus\\orca\\workspaces\\periodistapp\\epica-j-integ-20261129\\tests\\rawRetentionService.test.ts:573:5\n    at file:///C:/Users/Asus/orca/workspaces/periodistapp/epica-j-integ-20261129/node_modules/@vitest/runner/dist/chunk-hooks.js:752:20' }
+
+ [32m✓[39m tests/clipReframe.test.ts [2m([22m[2m23 tests[22m[2m)[22m[32m 196[2mms[22m[39m
+[90mstderr[2m | tests/rawRetentionService.test.ts[2m > [22m[2mpurga de retención en el tick del scheduler[2m > [22m[2mrespeta RETENTION_PURGE_INTERVAL_MINUTES y RETENTION_PURGE_ENABLED
+[22m[39m[ERROR] 2026-11-30T02:56:53.380Z [TransmissionScheduler] backup de assets falló err={ name: 'TypeError', message: 'executor.select is not a function', stack: 'TypeError: executor.select is not a function\n    at Object.listAssetSources (C:\\Users\\Asus\\orca\\workspaces\\periodistapp\\epica-j-integ-20261129\\src\\server\\services\\assetBackupService.ts:310:10)\n    at syncAssetBackups (C:\\Users\\Asus\\orca\\workspaces\\periodistapp\\epica-j-integ-20261129\\src\\server\\services\\assetBackupService.ts:580:28)\n    at Object.syncBackup (C:\\Users\\Asus\\orca\\workspaces\\periodistapp\\epica-j-integ-20261129\\src\\server\\services\\transmissionSchedulerService.ts:670:43)\n    at checkAndRunScheduledTransmissions (C:\\Users\\Asus\\orca\\workspaces\\periodistapp\\epica-j-integ-20261129\\src\\server\\services\\transmissionSchedulerService.ts:1355:36)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)\n    at C:\\Users\\Asus\\orca\\workspaces\\periodistapp\\epica-j-integ-20261129\\tests\\rawRetentionService.test.ts:588:5\n    at file:///C:/Users/Asus/orca/workspaces/periodistapp/epica-j-integ-20261129/node_modules/@vitest/runner/dist/chunk-hooks.js:752:20' }
+
+[90mstderr[2m | tests/rawRetentionService.test.ts[2m > [22m[2mpurga de retención en el tick del scheduler[2m > [22m[2muna purga que lanza no tumba el scheduler
+[22m[39m[ERROR] 2026-11-30T02:56:53.520Z [TransmissionScheduler] purga de retención falló err={ name: 'Error', message: 'DB caída', stack: 'Error: DB caída\n    at Object.w.deps.purgeRetention (C:\\Users\\Asus\\orca\\workspaces\\periodistapp\\epica-j-integ-20261129\\tests\\rawRetentionService.test.ts:611:13)\n    at checkAndRunScheduledTransmissions (C:\\Users\\Asus\\orca\\workspaces\\periodistapp\\epica-j-integ-20261129\\src\\server\\services\\transmissionSchedulerService.ts:1322:36)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)\n    at C:\\Users\\Asus\\orca\\workspaces\\periodistapp\\epica-j-integ-20261129\\tests\\rawRetentionService.test.ts:614:5\n    at file:///C:/Users/Asus/orca/workspaces/periodistapp/epica-j-integ-20261129/node_modules/@vitest/runner/dist/chunk-hooks.js:752:20' }
+
+[90mstderr[2m | tests/rawRetentionService.test.ts[2m > [22m[2mpurga de retención en el tick del scheduler[2m > [22m[2muna purga que lanza no tumba el scheduler
+[22m[39m[ERROR] 2026-11-30T02:56:53.521Z [TransmissionScheduler] backup de assets falló err={ name: 'TypeError', message: 'executor.select is not a function', stack: 'TypeError: executor.select is not a function\n    at Object.listAssetSources (C:\\Users\\Asus\\orca\\workspaces\\periodistapp\\epica-j-integ-20261129\\src\\server\\services\\assetBackupService.ts:310:10)\n    at syncAssetBackups (C:\\Users\\Asus\\orca\\workspaces\\periodistapp\\epica-j-integ-20261129\\src\\server\\services\\assetBackupService.ts:580:28)\n    at Object.syncBackup (C:\\Users\\Asus\\orca\\workspaces\\periodistapp\\epica-j-integ-20261129\\src\\server\\services\\transmissionSchedulerService.ts:670:43)\n    at checkAndRunScheduledTransmissions (C:\\Users\\Asus\\orca\\workspaces\\periodistapp\\epica-j-integ-20261129\\src\\server\\services\\transmissionSchedulerService.ts:1355:36)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)\n    at C:\\Users\\Asus\\orca\\workspaces\\periodistapp\\epica-j-integ-20261129\\tests\\rawRetentionService.test.ts:614:5\n    at file:///C:/Users/Asus/orca/workspaces/periodistapp/epica-j-integ-20261129/node_modules/@vitest/runner/dist/chunk-hooks.js:752:20' }
+
+ [32m✓[39m tests/rawRetentionService.test.ts [2m([22m[2m23 tests[22m[2m)[22m[33m 723[2mms[22m[39m
+   [33m[2m✓[22m[39m purga de retención en el tick del scheduler[2m > [22mcorre la purga en el primer tick (catch-up post-boot) y no en el siguiente [33m 416[2mms[22m[39m
+[90mstderr[2m | tests/assetBackupService.test.ts[2m > [22m[2mbackup de assets en el tick del scheduler[2m > [22m[2mun backup que lanza no tumba el scheduler
+[22m[39m[ERROR] 2026-11-30T02:56:53.635Z [TransmissionScheduler] backup de assets falló err={ name: 'Error', message: 'storage caído', stack: 'Error: storage caído\n    at Object.w.deps.syncBackup (C:\\Users\\Asus\\orca\\workspaces\\periodistapp\\epica-j-integ-20261129\\tests\\assetBackupService.test.ts:655:13)\n    at checkAndRunScheduledTransmissions (C:\\Users\\Asus\\orca\\workspaces\\periodistapp\\epica-j-integ-20261129\\src\\server\\services\\transmissionSchedulerService.ts:1355:36)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)\n    at C:\\Users\\Asus\\orca\\workspaces\\periodistapp\\epica-j-integ-20261129\\tests\\assetBackupService.test.ts:658:5\n    at file:///C:/Users/Asus/orca/workspaces/periodistapp/epica-j-integ-20261129/node_modules/@vitest/runner/dist/chunk-hooks.js:752:20' }
+
+ [32m✓[39m tests/assetBackupService.test.ts [2m([22m[2m24 tests[22m[2m)[22m[33m 495[2mms[22m[39m
+ [32m✓[39m tests/editorial-resolution.test.ts [2m([22m[2m26 tests[22m[2m)[22m[32m 40[2mms[22m[39m
+ [32m✓[39m tests/noteFactory.test.ts [2m([22m[2m25 tests[22m[2m)[22m[32m 217[2mms[22m[39m
+ [32m✓[39m tests/quoteFlyers.test.ts [2m([22m[2m19 tests[22m[2m)[22m[32m 178[2mms[22m[39m
+ [32m✓[39m tests/clipCutter.test.ts [2m([22m[2m16 tests[22m[2m)[22m[32m 67[2mms[22m[39m
+ [32m✓[39m tests/autoPublish.test.ts [2m([22m[2m20 tests[22m[2m)[22m[32m 290[2mms[22m[39m
+ [32m✓[39m tests/liveRoomApi.test.ts [2m([22m[2m16 tests[22m[2m)[22m[32m 270[2mms[22m[39m
+ [32m✓[39m tests/clipRenderQueue.test.ts [2m([22m[2m17 tests[22m[2m)[22m[32m 31[2mms[22m[39m
+ [32m✓[39m tests/personIdentity.test.ts [2m([22m[2m15 tests[22m[2m)[22m[32m 44[2mms[22m[39m
+[90mstderr[2m | tests/transmissionsVodUpload.test.ts[2m > [22m[2mPOST /api/transmissions/vod-upload[2m > [22m[2mffprobe no disponible → 201 igual (fallback extensión+tamaño)
+[22m[39m[Transmissions] VOD upload: ffprobe no disponible — pista de video sin verificar
+
+ [32m✓[39m tests/transmissionsVodUpload.test.ts [2m([22m[2m16 tests[22m[2m)[22m[33m 410[2mms[22m[39m
+ [32m✓[39m tests/publishApprove.test.ts [2m([22m[2m7 tests[22m[2m)[22m[32m 247[2mms[22m[39m
+ [32m✓[39m tests/imageModels.test.ts [2m([22m[2m23 tests[22m[2m)[22m[32m 51[2mms[22m[39m
+ [32m✓[39m tests/transmissionService.test.ts [2m([22m[2m12 tests[22m[2m)[22m[32m 162[2mms[22m[39m
+[90mstderr[2m | tests/editorial-prompts.test.ts[2m > [22m[2mresolveEditorialPromptContext[2m > [22m[2mstore que falla ⇒ contexto vacío (degradación, no throw)
+[22m[39m[Editorial] No se pudo resolver la linea editorial (se genera sin ella): db caido
+
+[90mstderr[2m | tests/editorial-prompts.test.ts[2m > [22m[2mprogramBelongsToTenant[2m > [22m[2mstore que falla ⇒ false (no se puede probar pertenencia)
+[22m[39m[Editorial] Error validando el programa del request: db caido
+
+ [32m✓[39m tests/editorial-prompts.test.ts [2m([22m[2m24 tests[22m[2m)[22m[32m 25[2mms[22m[39m
+ [32m✓[39m tests/scheduleRules.test.ts [2m([22m[2m28 tests[22m[2m)[22m[32m 78[2mms[22m[39m
+[90mstderr[2m | tests/analysisEngine.test.ts[2m > [22m[2mtranscripción vacía[2m > [22m[2msin utterances ni texto → no escribe nada ni llama analyze ni alerts
+[22m[39m[AnalysisEngine] segmento rec-1#0: transcripción sin utterances, no se escribe nada
+
+[90mstderr[2m | tests/analysisEngine.test.ts[2m > [22m[2mtranscripción vacía[2m > [22m[2mtexto plano sin utterances (whisper) → alertas igual, sin inserts ni análisis
+[22m[39m[AnalysisEngine] segmento rec-1#0: transcripción sin utterances, no se escribe nada
+
+ [32m✓[39m tests/analysisEngine.test.ts [2m([22m[2m15 tests[22m[2m)[22m[32m 48[2mms[22m[39m
+ [32m✓[39m tests/logging.test.ts [2m([22m[2m14 tests[22m[2m)[22m[32m 144[2mms[22m[39m
+[90mstderr[2m | tests/liveAnalysisRunner.test.ts[2m > [22m[2mhandleSegmentFinalized[2m > [22m[2mengine que rechaza → error tolerado, no propaga ni emite
+[22m[39m[live-analysis] segmento 00000000-0000-4000-8000-0000000000r1#3 falló: extractAudio: ffmpeg not found
+
+[90mstderr[2m | tests/liveAnalysisRunner.test.ts[2m > [22m[2msetSegmentFinalizedHook en streamRecorderService[2m > [22m[2mlos dos puntos de cierre invocan el hook con los 4 ids
+[22m[39m[WARN] 2026-11-30T02:57:08.237Z [recorder] ffmpeg estancado — matando el proceso para reintentar tenantId=00000000-0000-4000-8000-00000000000a transmissionId=00000000-0000-4000-8000-0000000000e1 recordingId=mem-rec-1 attempt=0 maxRetries=3 stallTimeoutMs=30000
+
+[90mstderr[2m | tests/liveAnalysisRunner.test.ts[2m > [22m[2msetSegmentFinalizedHook en streamRecorderService[2m > [22m[2mun hook que rechaza/tira NUNCA rompe la grabación
+[22m[39m[WARN] 2026-11-30T02:57:08.317Z [recorder] ffmpeg estancado — matando el proceso para reintentar tenantId=00000000-0000-4000-8000-00000000000a transmissionId=00000000-0000-4000-8000-0000000000e1 recordingId=mem-rec-2 attempt=0 maxRetries=3 stallTimeoutMs=30000
+
+ [32m✓[39m tests/liveAnalysisRunner.test.ts [2m([22m[2m7 tests[22m[2m)[22m[32m 281[2mms[22m[39m
+ [32m✓[39m tests/workerConcurrency.test.ts [2m([22m[2m13 tests[22m[2m)[22m[32m 29[2mms[22m[39m
+ [32m✓[39m tests/attributedQuotes.test.ts [2m([22m[2m9 tests[22m[2m)[22m[32m 17[2mms[22m[39m
+ [32m✓[39m tests/onboarding.test.ts [2m([22m[2m23 tests[22m[2m)[22m[32m 51[2mms[22m[39m
+ [32m✓[39m tests/streamSourceResolver.test.ts [2m([22m[2m17 tests[22m[2m)[22m[32m 34[2mms[22m[39m
+ [32m✓[39m tests/face-enrollment.test.ts [2m([22m[2m14 tests[22m[2m)[22m[32m 26[2mms[22m[39m
+ [32m✓[39m tests/rrule.test.ts [2m([22m[2m16 tests[22m[2m)[22m[32m 69[2mms[22m[39m
+ [32m✓[39m tests/emailTemplates.test.ts [2m([22m[2m21 tests[22m[2m)[22m[32m 41[2mms[22m[39m
+ [32m✓[39m tests/analysisProviders.test.ts [2m([22m[2m22 tests[22m[2m)[22m[32m 34[2mms[22m[39m
+ [32m✓[39m tests/dossier-transmission.test.ts [2m([22m[2m15 tests[22m[2m)[22m[32m 18[2mms[22m[39m
+[90mstdout[2m | tests/transmissionSocket.test.ts[2m > [22m[2msocket.io — autenticación y rooms de transmisiones[2m > [22m[2mtoken válido + membresía → conecta y entra a tenant:{tenantId}
+[22m[39m[Socket.IO] Client connected to tenant:tenant-a
+
+[90mstdout[2m | tests/transmissionSocket.test.ts[2m > [22m[2msocket.io — autenticación y rooms de transmisiones[2m > [22m[2mtransmission:subscribe propio → entra a transmission:{id}
+[22m[39m[Socket.IO] Client connected to tenant:tenant-a
+
+[90mstdout[2m | tests/transmissionSocket.test.ts[2m > [22m[2msocket.io — autenticación y rooms de transmisiones[2m > [22m[2msubscribe a transmisión de OTRO tenant → transmission:error, sin join
+[22m[39m[Socket.IO] Client connected to tenant:tenant-a
+
+[90mstdout[2m | tests/transmissionSocket.test.ts[2m > [22m[2msocket.io — autenticación y rooms de transmisiones[2m > [22m[2mtransmission:unsubscribe sale del room
+[22m[39m[Socket.IO] Client connected to tenant:tenant-a
+
+ [32m✓[39m tests/transmissionSocket.test.ts [2m([22m[2m7 tests[22m[2m)[22m[33m 344[2mms[22m[39m
+ [32m✓[39m tests/demoData.test.ts [2m([22m[2m5 tests[22m[2m)[22m[32m 21[2mms[22m[39m
+[90mstdout[2m | tests/planSeeds.test.ts[2m > [22m[2mseedPlans — catálogo real de planes (idempotente)[2m > [22m[2m(1) primer run inserta los 5 planes reales del producto
+[22m[39m[Seed] Planes: insertados=[trial, creator, media, network, enterprise] completados=[]
+
+[90mstdout[2m | tests/planSeeds.test.ts[2m > [22m[2mseedPlans — catálogo real de planes (idempotente)[2m > [22m[2m(2) re-run: inserta 0, completa 0, no duplica
+[22m[39m[Seed] Planes: insertados=[trial, creator, media, network, enterprise] completados=[]
+
+[90mstdout[2m | tests/planSeeds.test.ts[2m > [22m[2mseedPlans — catálogo real de planes (idempotente)[2m > [22m[2m(3) plan existente: completa NULLs y nunca pisa precios/límites manuales
+[22m[39m[Seed] Planes: insertados=[trial, media, network, enterprise] completados=[creator]
+
+[90mstdout[2m | tests/planSeeds.test.ts[2m > [22m[2mseedPlans — catálogo real de planes (idempotente)[2m > [22m[2m(4) repara un trial que quedó isActive=true a mano
+[22m[39m[Seed] Planes: insertados=[creator, media, network, enterprise] completados=[trial]
+
+ [32m✓[39m tests/planSeeds.test.ts [2m([22m[2m5 tests[22m[2m)[22m[32m 21[2mms[22m[39m
+ [32m✓[39m tests/s3BackupStorage.test.ts [2m([22m[2m8 tests[22m[2m)[22m[32m 24[2mms[22m[39m
+ [32m✓[39m tests/rawStorageService.test.ts [2m([22m[2m8 tests[22m[2m)[22m[32m 87[2mms[22m[39m
+[90mstderr[2m | tests/health.test.ts[2m > [22m[2mgetHealthReport — agregación de checks[2m > [22m[2m(4) migraciones no verificables (nulls o probe que tira) → degraded + 200
+[22m[39m[ERROR] 2026-11-30T02:57:15.665Z [Health] No se pudo verificar el estado de migraciones err={ name: 'Error', message: 'sin tabla de migraciones', stack: 'Error: sin tabla de migraciones\n    at Object.getMigrationStatus (C:\\Users\\Asus\\orca\\workspaces\\periodistapp\\epica-j-integ-20261129\\tests\\health.test.ts:107:23)\n    at Module.getHealthReport (C:\\Users\\Asus\\orca\\workspaces\\periodistapp\\epica-j-integ-20261129\\src\\server\\services\\healthService.ts:117:31)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)\n    at C:\\Users\\Asus\\orca\\workspaces\\periodistapp\\epica-j-integ-20261129\\tests\\health.test.ts:104:26\n    at file:///C:/Users/Asus/orca/workspaces/periodistapp/epica-j-integ-20261129/node_modules/@vitest/runner/dist/chunk-hooks.js:752:20' }
+
+[90mstderr[2m | tests/health.test.ts[2m > [22m[2mgetHealthReport — agregación de checks[2m > [22m[2m(5) DB caída → error + 503 + checks dependientes skipped
+[22m[39m[ERROR] 2026-11-30T02:57:15.669Z [Health] DB inalcanzable err={ name: 'Error', message: 'connection refused', stack: 'Error: connection refused\n    at Object.pingDatabase (C:\\Users\\Asus\\orca\\workspaces\\periodistapp\\epica-j-integ-20261129\\tests\\health.test.ts:118:23)\n    at Module.getHealthReport (C:\\Users\\Asus\\orca\\workspaces\\periodistapp\\epica-j-integ-20261129\\src\\server\\services\\healthService.ts:96:18)\n    at C:\\Users\\Asus\\orca\\workspaces\\periodistapp\\epica-j-integ-20261129\\tests\\health.test.ts:115:30\n    at file:///C:/Users/Asus/orca/workspaces/periodistapp/epica-j-integ-20261129/node_modules/@vitest/runner/dist/chunk-hooks.js:155:11\n    at file:///C:/Users/Asus/orca/workspaces/periodistapp/epica-j-integ-20261129/node_modules/@vitest/runner/dist/chunk-hooks.js:752:26\n    at file:///C:/Users/Asus/orca/workspaces/periodistapp/epica-j-integ-20261129/node_modules/@vitest/runner/dist/chunk-hooks.js:1897:20\n    at new Promise (<anonymous>)\n    at runWithTimeout (file:///C:/Users/Asus/orca/workspaces/periodistapp/epica-j-integ-20261129/node_modules/@vitest/runner/dist/chunk-hooks.js:1863:10)\n    at runTest (file:///C:/Users/Asus/orca/workspaces/periodistapp/epica-j-integ-20261129/node_modules/@vitest/runner/dist/chunk-hooks.js:1574:12)\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)' }
+
+[90mstderr[2m | tests/health.test.ts[2m > [22m[2mgetHealthReport — agregación de checks[2m > [22m[2m(6) la respuesta nunca expone secretos ni connection strings
+[22m[39m[ERROR] 2026-11-30T02:57:15.672Z [Health] DB inalcanzable err={ name: 'Error', message: 'conn refused user:SECRETO@host', stack: 'Error: conn refused user:SECRETO@host\n    at Object.pingDatabase (C:\\Users\\Asus\\orca\\workspaces\\periodistapp\\epica-j-integ-20261129\\tests\\health.test.ts:137:31)\n    at Module.getHealthReport (C:\\Users\\Asus\\orca\\workspaces\\periodistapp\\epica-j-integ-20261129\\src\\server\\services\\healthService.ts:96:18)\n    at C:\\Users\\Asus\\orca\\workspaces\\periodistapp\\epica-j-integ-20261129\\tests\\health.test.ts:141:52\n    at processTicksAndRejections (node:internal/process/task_queues:103:5)\n    at file:///C:/Users/Asus/orca/workspaces/periodistapp/epica-j-integ-20261129/node_modules/@vitest/runner/dist/chunk-hooks.js:752:20' }
+
+[90mstderr[2m | tests/health.test.ts[2m > [22m[2mGET /api/health — router con probes inyectadas[2m > [22m[2m(7b) DB caída end-to-end → 503 + error
+[22m[39m[ERROR] 2026-11-30T02:57:15.743Z [Health] DB inalcanzable err={ name: 'Error', message: 'down', stack: 'Error: down\n    at Object.pingDatabase (C:\\Users\\Asus\\orca\\workspaces\\periodistapp\\epica-j-integ-20261129\\tests\\health.test.ts:190:23)\n    at getHealthReport (C:\\Users\\Asus\\orca\\workspaces\\periodistapp\\epica-j-integ-20261129\\src\\server\\services\\healthService.ts:96:18)\n    at C:\\Users\\Asus\\orca\\workspaces\\periodistapp\\epica-j-integ-20261129\\src\\server\\routes\\health.ts:25:24\n    at Layer.handle [as handle_request] (C:\\Users\\Asus\\orca\\workspaces\\periodistapp\\epica-j-integ-20261129\\node_modules\\express\\lib\\router\\layer.js:95:5)\n    at next (C:\\Users\\Asus\\orca\\workspaces\\periodistapp\\epica-j-integ-20261129\\node_modules\\express\\lib\\router\\route.js:149:13)\n    at Route.dispatch (C:\\Users\\Asus\\orca\\workspaces\\periodistapp\\epica-j-integ-20261129\\node_modules\\express\\lib\\router\\route.js:119:3)\n    at Layer.handle [as handle_request] (C:\\Users\\Asus\\orca\\workspaces\\periodistapp\\epica-j-integ-20261129\\node_modules\\express\\lib\\router\\layer.js:95:5)\n    at C:\\Users\\Asus\\orca\\workspaces\\periodistapp\\epica-j-integ-20261129\\node_modules\\express\\lib\\router\\index.js:284:15\n    at Function.process_params (C:\\Users\\Asus\\orca\\workspaces\\periodistapp\\epica-j-integ-20261129\\node_modules\\express\\lib\\router\\index.js:346:12)\n    at next (C:\\Users\\Asus\\orca\\workspaces\\periodistapp\\epica-j-integ-20261129\\node_modules\\express\\lib\\router\\index.js:280:10)' }
+
+ [32m✓[39m tests/health.test.ts [2m([22m[2m8 tests[22m[2m)[22m[32m 104[2mms[22m[39m
+ [32m✓[39m tests/transmissionSegments.test.ts [2m([22m[2m5 tests[22m[2m)[22m[32m 13[2mms[22m[39m
+ [32m✓[39m tests/streamSources.test.ts [2m([22m[2m12 tests[22m[2m)[22m[32m 18[2mms[22m[39m
+ [32m✓[39m tests/liveAlerts.test.ts [2m([22m[2m5 tests[22m[2m)[22m[32m 17[2mms[22m[39m
+ [32m✓[39m tests/transmissionStateMachine.test.ts [2m([22m[2m73 tests[22m[2m)[22m[32m 28[2mms[22m[39m
+ [32m✓[39m tests/errors.test.ts [2m([22m[2m9 tests[22m[2m)[22m[32m 10[2mms[22m[39m
+ [32m✓[39m tests/programService.test.ts [2m([22m[2m9 tests[22m[2m)[22m[32m 8[2mms[22m[39m
+ [32m✓[39m tests/useApi-error.test.ts [2m([22m[2m4 tests[22m[2m)[22m[32m 8[2mms[22m[39m
+ [32m✓[39m tests/feedback-states.test.tsx [2m([22m[2m16 tests[22m[2m)[22m[33m 336[2mms[22m[39m
+ [32m✓[39m tests/pages-states.test.tsx [2m([22m[2m6 tests[22m[2m)[22m[33m 600[2mms[22m[39m
+ [32m✓[39m tests/layout-drawer.test.tsx [2m([22m[2m7 tests[22m[2m)[22m[33m 1454[2mms[22m[39m
+ [32m✓[39m tests/responsive-table.test.tsx [2m([22m[2m4 tests[22m[2m)[22m[32m 102[2mms[22m[39m
+ [32m✓[39m tests/useAsyncData.test.tsx [2m([22m[2m7 tests[22m[2m)[22m[33m 651[2mms[22m[39m
+
+[2m Test Files [22m [1m[32m59 passed[39m[22m[90m (59)[39m
+[2m      Tests [22m [1m[32m1081 passed[39m[22m[90m (1081)[39m
+[2m   Start at [22m 23:56:37
+[2m   Duration [22m 47.03s[2m (transform 5.82s, setup 0ms, collect 84.10s, tests 12.96s, environment 7.44s, prepare 13.03s)[22m
+
