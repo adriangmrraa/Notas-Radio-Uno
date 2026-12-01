@@ -141,3 +141,26 @@ Estado de entrega verificado por lectura:
   credenciales embebidas (`://user:pass@`), `ep-...` de Neon, `AKIA...`, `sk-...` ni claves privadas PEM.
   Las unicas coincidencias de una busqueda laxa son placeholders de los propios tests (`SECRETO@host`,
   "sin YOUTUBE_API_KEY") dentro de `vitest.log`.
+
+---
+
+## Nota de concurrencia en el worktree (registrado por transparencia)
+
+Durante la re-verificacion otro worker (el orquestador cron `2280e36ee3aa` / delivery loop) opero
+**sobre el mismo worktree Orca** en paralelo. Medido:
+
+- `git reflog` muestra un commit ajeno a esta sesion: `60b096d` — *"chore(ops): logs de reverificacion de
+  journal 0025-0031 y cadena de migracion"* (04:40), committed sobre este mismo HEAD.
+- Ese commit **normalizo whitespace** en los `.txt`/`.log` de evidencia (borrando lineas en blanco al final
+  de los .txt de psql) y **arrastro un archivo de sonda temporal** (`zz_probe.txt`) que esta sesion habia
+  creado para diagnosticar. El archivo de sonda fue removido en `15f2ba6`.
+- **El contenido semantico de la evidencia NO fue alterado**: `git diff -w cc0f751 HEAD -- docs/results/logs-t_a73e432c/`
+  devuelve solo eliminaciones de lineas en blanco finales (y la alta/baja del archivo de sonda), sin cambios
+  en ningun dato medido. `pre_state.txt` sigue mostrando 25 filas / `1795311981800`; `post_state.txt` sigue
+  mostrando 32 filas / `1796095116494`; `objects_check.txt` sigue con los 11 objetos en `t`.
+- **El fix del journal no fue tocado** por ese commit: `git show HEAD:drizzle/meta/_journal.json` mantiene
+  `[1795311981800, 1795400000001, 1795400060002, 1795400120003, 1795400180004, 1795400240005, 1795400300006, 1796095116494]`
+  para idx 24..31.
+
+Conclusion: la colision fue de logs/espacio de trabajo, no del entregable. El cambio funcional (los `when`)
+y la evidencia medida siguen intactos y verificados.
