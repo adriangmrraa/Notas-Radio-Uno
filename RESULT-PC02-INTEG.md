@@ -8,12 +8,12 @@ Fecha: 2026-12-01. Worktree: `pc02-integ-20261201`. Ejecutor: Devin (autonomo).
   `merge(pc-02): integrar slice pc-02 sobre master` (`--no-ff`, ort, sin conflictos)
 - Rama integrada: `origin/integ/pc02-integ-20261130` = `1e8c0ae`
 - Base: `origin/master` = `deac4e1` (= HEAD previo al merge)
-- HEAD final: ver `git log` abajo (commit de artefactos posterior al merge).
+- HEAD final (commit de artefactos): `32cbce121aad345a17903365ec977d28bcdcdea6`
 
-`git log --oneline -3` (post-commit de artefactos):
+`git log --oneline -3`:
 
 ```
-<HEAD> chore(ops): preservar artefactos de integracion pc-02
+32cbce1 chore(ops): preservar artefactos de integracion pc-02
 ed6220b merge(pc-02): integrar slice pc-02 sobre master
 deac4e1 merge(periodistapp): normalizar whitespace de logs de evidencia 0025-0031
 ```
@@ -67,7 +67,9 @@ Ninguno. `package-lock.json` ya estaba limpio al inicio (sin residuo de npm inst
 
 `git push -u origin pc02-integ-20261201` (remote explicito `origin` =
 adriangmrraa/Notas-Radio-Uno). Verificacion por lectura:
-`git ls-remote origin refs/heads/pc02-integ-20261201` → ver salida abajo / en reporte final.
+`git ls-remote origin refs/heads/pc02-integ-20261201` →
+`32cbce121aad345a17903365ec977d28bcdcdea6` (== HEAD local al momento del push;
+este archivo se completo despues, ver commit final de la rama).
 
 ## Veredicto
 
