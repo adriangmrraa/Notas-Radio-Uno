@@ -1,15 +1,14 @@
- migrations 
+ migrations
 ------------
          32
 (1 row)
 
- tenant_quotas 
+ tenant_quotas
 ---------------
              1
 (1 row)
 
- person_transmission 
+ person_transmission
 ---------------------
                    0
 (1 row)
-

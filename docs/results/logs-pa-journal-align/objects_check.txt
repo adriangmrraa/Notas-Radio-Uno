@@ -11,4 +11,3 @@
 
  program_id_col           |     1
  guest_dossiers_person_id |     1
-

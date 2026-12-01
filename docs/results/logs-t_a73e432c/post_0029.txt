@@ -1,4 +1,4 @@
-              t               | count 
+              t               | count
 ------------------------------+-------
  guest_dossiers_person_id_set |     0
  person_transmission          |     0
@@ -6,8 +6,7 @@
  tenant_quotas_rows           |     1
 (4 rows)
 
-              tenant_id               | period  | transmissions_count | pipeline_hours | extra_transmissions | storage_mb |          updated_at           
+              tenant_id               | period  | transmissions_count | pipeline_hours | extra_transmissions | storage_mb |          updated_at
 --------------------------------------+---------+---------------------+----------------+---------------------+------------+-------------------------------
  7fa5f3c4-09c8-4b1f-b482-3c0bafcd9d3a | 2026-11 |                   0 |           0.00 |                   0 |       0.00 | 2026-11-21 19:31:22.494489-03
 (1 row)
-

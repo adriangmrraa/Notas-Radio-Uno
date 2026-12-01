@@ -1,14 +1,14 @@
- total_migrations 
+ total_migrations
 ------------------
                26
 (1 row)
 
- new_rows 
+ new_rows
 ----------
         1
 (1 row)
 
-                 t                  | v 
+                 t                  | v
 ------------------------------------+---
  person_appearances_exists          | 0
  jobs_queue_exists                  | 0
@@ -19,4 +19,3 @@
  sj_program_id_col                  | 0
  gd_person_id_col                   | 0
 (8 rows)
-

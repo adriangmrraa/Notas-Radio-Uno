@@ -1,70 +1,69 @@
- total_migrations 
+ total_migrations
 ------------------
                25
 (1 row)
 
- users_total | users_with_tenant | users_null_tenant 
+ users_total | users_with_tenant | users_null_tenant
 -------------+-------------------+-------------------
            2 |                 2 |                 0
 (1 row)
 
- tenants 
+ tenants
 ---------
        2
 (1 row)
 
- persons 
+ persons
 ---------
        2
 (1 row)
 
- transmissions 
+ transmissions
 ---------------
              0
 (1 row)
 
- guests 
+ guests
 --------
       0
 (1 row)
 
- guest_dossiers 
+ guest_dossiers
 ----------------
               0
 (1 row)
 
- usage_records 
+ usage_records
 ---------------
              1
 (1 row)
 
- scheduled_jobs 
+ scheduled_jobs
 ----------------
               0
 (1 row)
 
- job_queue 
+ job_queue
 -----------
          0
 (1 row)
 
- publish_jobs 
+ publish_jobs
 --------------
             0
 (1 row)
 
- zernio_profiles 
+ zernio_profiles
 -----------------
                0
 (1 row)
 
- user_tenants 
+ user_tenants
 --------------
             2
 (1 row)
 
- face_embeddings 
+ face_embeddings
 -----------------
                0
 (1 row)
-

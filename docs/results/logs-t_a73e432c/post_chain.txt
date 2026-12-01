@@ -1,4 +1,4 @@
-              t              |  v  
+              t              |  v
 -----------------------------+-----
  topic_pending_confirmations | 0
  tpc_indexes                 | 3
@@ -15,4 +15,3 @@
  gd_person_id_col            | 1
  users_tenant_nullable       | YES
 (14 rows)
-

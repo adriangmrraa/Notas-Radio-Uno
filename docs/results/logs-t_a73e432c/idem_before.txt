@@ -1,8 +1,7 @@
-              t              | v 
+              t              | v
 -----------------------------+---
  tenant_quotas               | 1
  person_transmission         | 0
  guest_dossiers_pid_set      | 0
  topic_pending_confirmations | 0
 (4 rows)
-
