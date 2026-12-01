@@ -164,3 +164,41 @@ Durante la re-verificacion otro worker (el orquestador cron `2280e36ee3aa` / del
 
 Conclusion: la colision fue de logs/espacio de trabajo, no del entregable. El cambio funcional (los `when`)
 y la evidencia medida siguen intactos y verificados.
+
+---
+
+## Estado de CI en GitHub (medido, NO VERIFICADO como verde)
+
+El CI del repo (`.github/workflows/ci.yml`) corre en push a `master`/`main` y tiene los mismos gates que
+esta sesion (`tsc` -> `vitest run` -> `build` -> PGlite -> smoke-boot).
+
+| Run | head_sha | Resultado | Paso que fallo |
+|---|---|---|---|
+| `46575036836` | `95af571b` (**baseline**, sin este cambio) | **failure** | `Tests` |
+| `46601508581` | `15f2ba62` (master con este cambio) | **failure** | `Tests` |
+
+Ambos runs fallan en el **mismo paso** y con **los mismos 3 archivos de test**:
+`tests/analysisEngine.test.ts`, `tests/noteFactory.test.ts`, `tests/rawStorageService.test.ts`
+— los tres con `AssertionError: promise resolved "undefined" instead of rejecting`.
+Resumen identico en los dos runs: **`Test Files 3 failed | 71 passed (74)`**.
+
+**Conclusion**: el fallo de CI es **PREEXISTENTE en el baseline** y NO fue introducido por este cambio.
+La causa es que los tests de CI asumen rejection de promesas que en el runner de GitHub no rechazan
+(`rawStorageService` / `noteFactory` / `analysisEngine` dependen de un rejection de S3/red que en CI no
+ocurre). Localmente en esta PC los 74 archivos pasan (`1517/1517`, exit 0) — la diferencia es de entorno,
+no de codigo.
+
+**Este cambio no toca codigo de producto**: el delta funcional es exclusivamente
+`drizzle/meta/_journal.json` (6 valores `when`). Ningun archivo bajo `src/`, `tests/`, `scripts/` o
+`package.json` fue modificado. Aun asi, **el CI de GitHub esta en ROJO** y eso queda reportado aca como
+**NO VERIFICADO**, no como verde: la causa exacta del rejection ausente en el runner de CI requiere un
+triage propio (no es parte de esta tarjeta, que es de alineacion del journal).
+
+Ademas, otro worker commiteo y **pusheo a `origin/master`** (`15f2ba6`) mientras esta sesion corria — el
+brief de esta tarjeta pedia push **solo** a `origin/pa-journal-align-20261201`. Estado medido al cierre:
+
+- `origin/master` = `15f2ba62d683e28e8ac2ebd1c174662b398d863f` (contiene el fix del journal y la evidencia).
+- `origin/pa-journal-align-20261201` = `48eded239d68631c8d96daef30fed953b83229ca` (rama de esta tarjeta).
+- `git log HEAD..origin/master` = **vacio** (master no tiene nada que esta rama no tenga en lo funcional).
+- **`vps/main` = `d43bfd250de9aa59c6df21d96d7f7ddd1e1b8f7e` — SIN CAMBIOS: no se disparo ningun deploy a
+  produccion.** El unico push a `vps/*` sigue siendo un acto aparte con firma del operador.
