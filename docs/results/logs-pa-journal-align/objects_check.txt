@@ -1,0 +1,14 @@
+ person_appearances          | t
+ person_transmission         | t
+ editorial_profile_versions  | t
+ admin_impersonations        | t
+ ai_cost_records             | t
+ jobs_queue                  | t
+ tenant_quotas               | t
+ asset_persons               | t
+ image_models                | t
+ topic_pending_confirmations | t
+
+ program_id_col           |     1
+ guest_dossiers_person_id |     1
+
