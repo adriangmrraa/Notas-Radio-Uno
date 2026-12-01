@@ -81,3 +81,63 @@ Con los `when` alineados, el migrator real aplica las 7 migraciones pendientes s
 1. **Código**: revertir el ref — `git push vps <sha-anterior>:refs/heads/main` (el hook `post-receive` redeploya) o en el VPS `git --work-tree=/opt/periodistapp/app checkout -f <sha> && docker compose --env-file deploy/.env up -d --build`.
 2. **Journal en prod** (si el deploy aplica las migraciones y hubiera que deshacer): el migrator corre las 7 pendientes en UNA transacción (all-or-nothing por corrida). Si aplicó y hay que volver: dropear las tablas nuevas (`person_appearances`, `person_transmission`, `editorial_profile_versions`, `admin_impersonations`, `ai_cost_records`, `jobs_queue`, `tenant_quotas`, `asset_persons`, `image_models`, `topic_pending_confirmations`), revertir columnas/FKs agregadas (`scheduled_jobs.program_id`, `guest_dossiers.person_id`, `job_executions.transmission_id`, `programs.editorial_overrides`, columnas de `tenants`/`plans`/`subscriptions`), y borrar las 7 filas de `drizzle.__drizzle_migrations` con `created_at` entre `1795400000001` y `1796095116494`. Todo aditivo: no hay drops ni rewrites de datos en la cadena.
 3. **Contención**: si el server crash-loopea en `runMigrations`, el paso 1 restaura el build previo.
+
+---
+
+## Re-verificacion independiente (segunda medicion,Hermes)
+
+La corrida anterior fue ejecutada por el agente Orca/Devin del worktree. Esta seccion documenta una
+**medicion independiente repetida desde cero**: se creo una base nueva (`pa_verify_clone`) a partir del
+mismo dump de prod, se arranco un cluster PostgreSQL 18.3 efimero nuevo y se corrio el migrator real
+otra vez, sin reutilizar la base ni los logs de la corrida anterior.
+
+Logs: `docs/results/logs-pa-journal-align/reverify-independent/`.
+
+| Paso | Exit | Resultado (medicion propia) |
+|---|---|---|
+| `pg_isready` (cluster efimero) | 0 | listo en `127.0.0.1:5442` |
+| `dropdb --if-exists` / `createdb pa_verify_clone` | 0 / 0 | DB fresca |
+| `psql -v ON_ERROR_STOP=1 -f prod_dump_local.sql` | **0** | restore limpio |
+| Estado PRE | 0 | **25 filas**, max `created_at`=`1795311981800` |
+| Migrator real corrida 1 | **0** | `migrate() OK in 164ms` |
+| Estado POST | 0 | **32 filas**, max `created_at`=`1796095116494` |
+| Migrator real corrida 2 (idempotencia) | **0** | `migrate() OK in 14ms` |
+| Estado POST2 | 0 | **32 filas** (no-op) |
+| Objetos esperados | 0 | los 11 presentes (`objects_check.txt`) |
+| `pg_ctl stop -m fast` | 0 | cluster apagado |
+
+Gates re-corridos por esta misma medicion (no heredados de la corrida anterior), todos con
+`NODE_OPTIONS=--max-old-space-size=4096`:
+
+| Gate | Exit | Detalle |
+|---|---|---|
+| `npx tsc --noEmit` | **0** | log vacio |
+| `npx vitest run` | **0** | **74 files / 74 passed** (81.91s) |
+| `npx drizzle-kit generate` | **0** | `No schema changes, nothing to migrate` |
+| `npm run build` | **0** | `No schema changes, nothing to migrate` |
+| `git diff --check` / `git diff --check HEAD` | **0** / **0** | limpio |
+
+**El journal no se desalineo**: sha256 de `drizzle/meta/_journal.json` antes de los gates
+(`cb4ed0a9710802d4fb85a0ed205cfce603aa77b7c4217ca4417a05fb285248f9`) es IDENTICO despues de
+`drizzle-kit generate` y despues de `npm run build`. `git status --porcelain` = 0 lineas.
+
+Validacion formal de los bounds del journal (script de comprobacion, no lectura a ojo):
+
+- `ALL_GT_0024` = True (cada `when` de 0025-0030 > 1795311981800)
+- `ALL_LT_0031` = True (cada `when` de 0025-0030 < 1796095116494)
+- `STRICTLY_INCREASING` = True entre 0025..0030
+- `IDX_24_UNTOUCHED` = True, `IDX_31_UNTOUCHED` = True
+- `git diff cc0f751 --name-only -- drizzle/meta/` devuelve **solo** `drizzle/meta/_journal.json`:
+  ningun `*_snapshot.json` fue tocado.
+
+Estado de entrega verificado por lectura:
+
+- `HEAD` = `0cba10ab7bef64cf08c9fd64546916234d642514`; `origin/pa-journal-align-20261201` = mismo sha
+  (`git merge-base --is-ancestor HEAD origin/pa-journal-align-20261201` = OK).
+- `vps/main` sigue en `d43bfd250de9aa59c6df21d96d7f7ddd1e1b8f7e` — **sin tocar**, ningun deploy disparado.
+- `origin/master` sin tocar.
+- Commit con paths explicitos (`git add <paths>`), sin `Co-Authored-By` ni atribucion de IA.
+- Scan de secretos sobre el delta commiteado: **sin coincidencias** de `DATABASE_URL=`, URLs con
+  credenciales embebidas (`://user:pass@`), `ep-...` de Neon, `AKIA...`, `sk-...` ni claves privadas PEM.
+  Las unicas coincidencias de una busqueda laxa son placeholders de los propios tests (`SECRETO@host`,
+  "sin YOUTUBE_API_KEY") dentro de `vitest.log`.
