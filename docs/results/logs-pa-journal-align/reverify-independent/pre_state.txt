@@ -1,5 +1,4 @@
- migrations | max_created_at 
+ migrations | max_created_at
 ------------+----------------
          25 |  1795311981800
 (1 fila)
-
