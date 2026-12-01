@@ -33,6 +33,7 @@ export * from './publishJobs.js';
 export * from './jobQueue.js';
 export * from './aiUsage.js';
 export * from './assetBackup.js';
+export * from './topicAnalysis.js';
 
 // ── Import tables for relations ───────────────────────────────────────────────
 import { tenants } from './tenants.js';
@@ -74,6 +75,7 @@ import { zernioProfiles, socialConnections } from './socialConnections.js';
 import { publishJobs } from './publishJobs.js';
 import { aiUsageEvents } from './aiUsage.js';
 import { assetBackupEntries } from './assetBackup.js';
+import { topicPendingConfirmations } from './topicAnalysis.js';
 
 // ── tenants relations ─────────────────────────────────────────────────────────
 export const tenantsRelations = relations(tenants, ({ one, many }) => ({
@@ -128,6 +130,7 @@ export const tenantsRelations = relations(tenants, ({ one, many }) => ({
   socialConnections: many(socialConnections),
   aiUsageEvents: many(aiUsageEvents),
   assetBackupEntries: many(assetBackupEntries),
+  topicPendingConfirmations: many(topicPendingConfirmations),
 }));
 
 // ── users relations ───────────────────────────────────────────────────────────
@@ -408,6 +411,7 @@ export const transmissionsRelations = relations(transmissions, ({ one, many }) =
   clips: many(clips),
   assets: many(assets),
   aiUsageEvents: many(aiUsageEvents),
+  topicPendingConfirmations: many(topicPendingConfirmations),
 }));
 
 export const scheduledTransmissionsRelations = relations(scheduledTransmissions, ({ one, many }) => ({
@@ -521,6 +525,21 @@ export const aiUsageEventsRelations = relations(aiUsageEvents, ({ one }) => ({
     references: [transmissions.id],
   }),
 }));
+
+// ── topic_pending_confirmations relations (confirmación en 2 fases) ──────────
+export const topicPendingConfirmationsRelations = relations(
+  topicPendingConfirmations,
+  ({ one }) => ({
+    tenant: one(tenants, {
+      fields: [topicPendingConfirmations.tenantId],
+      references: [tenants.id],
+    }),
+    transmission: one(transmissions, {
+      fields: [topicPendingConfirmations.transmissionId],
+      references: [transmissions.id],
+    }),
+  }),
+);
 
 // ── publish_jobs relations (PG-05) ────────────────────────────────────────────
 export const publishJobsRelations = relations(publishJobs, ({ one }) => ({
