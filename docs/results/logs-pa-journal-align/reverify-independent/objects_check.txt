@@ -1,5 +1,4 @@
- person_appearances | person_transmission | editorial_profile_versions | admin_impersonations | ai_cost_records | jobs_queue | tenant_quotas | asset_persons | image_models | topic_pending_confirmations | scheduled_jobs_program_id | guest_dossiers_person_id 
+ person_appearances | person_transmission | editorial_profile_versions | admin_impersonations | ai_cost_records | jobs_queue | tenant_quotas | asset_persons | image_models | topic_pending_confirmations | scheduled_jobs_program_id | guest_dossiers_person_id
 --------------------+---------------------+----------------------------+----------------------+-----------------+------------+---------------+---------------+--------------+-----------------------------+---------------------------+--------------------------
  t                  | t                   | t                          | t                    | t               | t          | t             | t             | t            | t                           |                         1 |                        1
 (1 fila)
-
