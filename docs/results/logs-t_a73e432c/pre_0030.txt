@@ -1,0 +1,9 @@
+          t           |  v  
+----------------------+-----
+ users_total          | 2
+ users_tenant_notnull | 2
+ users_tenant_null    | 0
+ users_orphan_tenant  | 0
+ col_nullable         | YES
+(5 rows)
+

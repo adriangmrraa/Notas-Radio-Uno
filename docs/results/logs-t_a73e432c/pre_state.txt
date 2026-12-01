@@ -1,0 +1,70 @@
+ total_migrations 
+------------------
+               25
+(1 row)
+
+ users_total | users_with_tenant | users_null_tenant 
+-------------+-------------------+-------------------
+           2 |                 2 |                 0
+(1 row)
+
+ tenants 
+---------
+       2
+(1 row)
+
+ persons 
+---------
+       2
+(1 row)
+
+ transmissions 
+---------------
+             0
+(1 row)
+
+ guests 
+--------
+      0
+(1 row)
+
+ guest_dossiers 
+----------------
+              0
+(1 row)
+
+ usage_records 
+---------------
+             1
+(1 row)
+
+ scheduled_jobs 
+----------------
+              0
+(1 row)
+
+ job_queue 
+-----------
+         0
+(1 row)
+
+ publish_jobs 
+--------------
+            0
+(1 row)
+
+ zernio_profiles 
+-----------------
+               0
+(1 row)
+
+ user_tenants 
+--------------
+            2
+(1 row)
+
+ face_embeddings 
+-----------------
+               0
+(1 row)
+

@@ -1,0 +1,12 @@
+               t               | count 
+-------------------------------+-------
+ guest_dossiers                |     0
+ guest_dossiers_person_id_null |     0
+ guests                        |     0
+ guests_person_id_notnull      |     0
+ guests_scheduled_future       |     0
+ person_transmission           |     0
+ tenant_quotas                 |     0
+ usage_records                 |     1
+(8 rows)
+

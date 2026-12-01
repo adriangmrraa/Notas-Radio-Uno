@@ -1,0 +1,9 @@
+=== REAPPLY 0029_backfill ===
+EXIT=0
+=== REAPPLY 0030_users_tenant_nullable ===
+EXIT=0
+=== REAPPLY 0031_topic_pending_confirmations ===
+psql:../drizzle/0031_topic_pending_confirmations.sql:10: NOTICE:  relation "topic_pending_confirmations" already exists, skipping
+psql:../drizzle/0031_topic_pending_confirmations.sql:18: NOTICE:  relation "topic_pending_confirmations_tenant_idx" already exists, skipping
+psql:../drizzle/0031_topic_pending_confirmations.sql:19: NOTICE:  relation "topic_pending_confirmations_scope_idx" already exists, skipping
+EXIT=0

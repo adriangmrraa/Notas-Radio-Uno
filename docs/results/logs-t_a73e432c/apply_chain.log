@@ -1,0 +1,14 @@
+=== APPLY 0025_jobs_program_id ===
+EXIT=0
+=== APPLY 0026_core_t1 ===
+EXIT=0
+=== APPLY 0027_saas_t2 ===
+EXIT=0
+=== APPLY 0028_publish_t3 ===
+EXIT=0
+=== APPLY 0029_backfill ===
+EXIT=0
+=== APPLY 0030_users_tenant_nullable ===
+EXIT=0
+=== APPLY 0031_topic_pending_confirmations ===
+EXIT=0

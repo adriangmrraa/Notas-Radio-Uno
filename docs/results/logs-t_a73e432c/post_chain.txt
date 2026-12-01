@@ -1,0 +1,18 @@
+              t              |  v  
+-----------------------------+-----
+ topic_pending_confirmations | 0
+ tpc_indexes                 | 3
+ tpc_fks                     | 2
+ person_appearances          | 0
+ person_transmission         | 0
+ jobs_queue                  | 0
+ image_models                | 0
+ asset_persons               | 0
+ editorial_profile_versions  | 0
+ admin_impersonations        | 0
+ ai_cost_records             | 0
+ sj_program_id_col           | 1
+ gd_person_id_col            | 1
+ users_tenant_nullable       | YES
+(14 rows)
+

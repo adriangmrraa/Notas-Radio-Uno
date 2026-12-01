@@ -1,0 +1,58 @@
+[Twitter] Credenciales no configuradas. Publicación deshabilitada.
+[INFO] 2026-12-01T05:47:08.242Z [Server] PROCESS_ROLE=all
+[MaintenanceScheduler] Initialized — maintenance every ~15min
+[INFO] 2026-12-01T05:47:08.246Z [TransmissionScheduler] Inicializado — chequeo cada 60s tickMs=60000
+[ClipRenderWorker] Inicializado — claim cada 10000 ms
+[PublishWorker] Inicializado — claim cada 10000 ms
+[INFO] 2026-12-01T05:47:08.248Z [JobQueueWorker] Inicializado — claim cada 10000 ms pollMs=10000
+[Dossier] Scheduler inicializado — chequeo cada 1h
+[MaintenanceScheduler] Error en evaluateTransitions (startup): DrizzleQueryError: Failed query: select "subscriptions"."id", "subscriptions"."tenant_id", "subscriptions"."plan_id", "subscriptions"."status", "subscriptions"."trial_ends_at", "subscriptions"."current_period_start", "subscriptions"."current_period_end", "subscriptions"."billing_period", "subscriptions"."payment_provider", "subscriptions"."external_subscription_id", "subscriptions"."external_customer_id", "subscriptions"."cancel_at_period_end", "subscriptions"."canceled_at", "subscriptions"."past_due_since", "subscriptions"."grace_ends_at", "subscriptions"."dunning_attempts", "subscriptions"."last_dunning_at", "subscriptions"."suspended_at", "subscriptions"."trial_transmissions_included", "subscriptions"."frozen_price", "subscriptions"."frozen_currency", "subscriptions"."cancel_reason", "subscriptions"."provider_ref", "subscriptions"."created_at", "subscriptions"."updated_at", "tenants"."config" from "subscriptions" left join "tenants" on "subscriptions"."tenant_id" = "tenants"."id" where "subscriptions"."status" in ($1, $2, $3)
+params: trialing,past_due,active
+    at NeonPreparedQuery.queryWithCache (C:\Users\Asus\orca\workspaces\periodistapp\t-a73e432c-migration-verify\node_modules\src\pg-core\session.ts:73:11)
+    at process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+    at async NeonPreparedQuery.execute (C:\Users\Asus\orca\workspaces\periodistapp\t-a73e432c-migration-verify\node_modules\src\neon-serverless\session.ts:152:18)
+    at async evaluateTransitions (C:\Users\Asus\orca\workspaces\periodistapp\t-a73e432c-migration-verify\src\server\services\subscriptionLifecycleService.ts:292:22) {
+  query: 'select "subscriptions"."id", "subscriptions"."tenant_id", "subscriptions"."plan_id", "subscriptions"."status", "subscriptions"."trial_ends_at", "subscriptions"."current_period_start", "subscriptions"."current_period_end", "subscriptions"."billing_period", "subscriptions"."payment_provider", "subscriptions"."external_subscription_id", "subscriptions"."external_customer_id", "subscriptions"."cancel_at_period_end", "subscriptions"."canceled_at", "subscriptions"."past_due_since", "subscriptions"."grace_ends_at", "subscriptions"."dunning_attempts", "subscriptions"."last_dunning_at", "subscriptions"."suspended_at", "subscriptions"."trial_transmissions_included", "subscriptions"."frozen_price", "subscriptions"."frozen_currency", "subscriptions"."cancel_reason", "subscriptions"."provider_ref", "subscriptions"."created_at", "subscriptions"."updated_at", "tenants"."config" from "subscriptions" left join "tenants" on "subscriptions"."tenant_id" = "tenants"."id" where "subscriptions"."status" in ($1, $2, $3)',
+  params: [ 'trialing', 'past_due', 'active' ],
+  cause: ErrorEvent {
+    [Symbol(kTarget)]: WebSocket {
+      _events: [Object: null prototype],
+      _eventsCount: 4,
+      _maxListeners: undefined,
+      _binaryType: 'arraybuffer',
+      _closeCode: 1006,
+      _closeFrameReceived: false,
+      _closeFrameSent: false,
+      _closeMessage: <Buffer >,
+      _closeTimer: null,
+      _errorEmitted: true,
+      _extensions: {},
+      _paused: false,
+      _protocol: '',
+      _readyState: 3,
+      _receiver: null,
+      _sender: null,
+      _socket: null,
+      _bufferedAmount: 0,
+      _isServer: false,
+      _redirects: 0,
+      _autoPong: true,
+      _url: 'wss://127.0.0.1/v2',
+      _req: null,
+      [Symbol(shapeMode)]: false,
+      [Symbol(kCapture)]: false
+    },
+    [Symbol(kType)]: 'error',
+    [Symbol(kError)]: Error: connect ECONNREFUSED 127.0.0.1:443
+        at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1638:16) {
+      errno: -4078,
+      code: 'ECONNREFUSED',
+      syscall: 'connect',
+      address: '127.0.0.1',
+      port: 443
+    },
+    [Symbol(kMessage)]: 'connect ECONNREFUSED 127.0.0.1:443'
+  }
+}
+[ERROR] 2026-12-01T05:47:08.299Z [TransmissionScheduler] Error en reconcileOrphanedRuns (startup) err={ name: 'Error', message: 'Failed query: select "transmissions"."id", "transmissions"."tenant_id", "transmissions"."status", "transmissions"."stream_url", "transmissions"."started_at", "transmissions"."waiting_since", "transmissions"."duration_minutes", "transmissions"."scheduled_transmission_id", "stream_recordings"."status", "stream_recordings"."id", "stream_recordings"."started_at", "stream_recordings"."storage_prefix" from "transmissions" left join "stream_recordings" on "stream_recordings"."transmission_id" = "transmissions"."id" where "transmissions"."status" in ($1, $2)\nparams: live,processing', stack: 'Error: Failed query: select "transmissions"."id", "transmissions"."tenant_id", "transmissions"."status", "transmissions"."stream_url", "transmissions"."started_at", "transmissions"."waiting_since", "transmissions"."duration_minutes", "transmissions"."scheduled_transmission_id", "stream_recordings"."status", "stream_recordings"."id", "stream_recordings"."started_at", "stream_recordings"."storage_prefix" from "transmissions" left join "stream_recordings" on "stream_recordings"."transmission_id" = "transmissions"."id" where "transmissions"."status" in ($1, $2)\nparams: live,processing\n    at NeonPreparedQuery.queryWithCache (C:\\Users\\Asus\\orca\\workspaces\\periodistapp\\t-a73e432c-migration-verify\\node_modules\\src\\pg-core\\session.ts:73:11)\n    at process.processTicksAndRejections (node:internal/process/task_queues:103:5)\n    at async NeonPreparedQuery.execute (C:\\Users\\Asus\\orca\\workspaces\\periodistapp\\t-a73e432c-migration-verify\\node_modules\\src\\neon-serverless\\session.ts:152:18)\n    at async Object.listStaleRuns (C:\\Users\\Asus\\orca\\workspaces\\periodistapp\\t-a73e432c-migration-verify\\src\\server\\services\\transmissionSchedulerService.ts:520:20)\n    at async reconcileOrphanedRuns (C:\\Users\\Asus\\orca\\workspaces\\periodistapp\\t-a73e432c-migration-verify\\src\\server\\services\\transmissionSchedulerService.ts:1196:17)' }
+[ERROR] 2026-12-01T05:47:08.301Z [Server] Error running migrations err={ name: 'Error', message: 'Failed query: SELECT 1\nparams: ', stack: 'Error: Failed query: SELECT 1\nparams: \n    at NeonPreparedQuery.queryWithCache (C:\\Users\\Asus\\orca\\workspaces\\periodistapp\\t-a73e432c-migration-verify\\node_modules\\src\\pg-core\\session.ts:73:11)\n    at process.processTicksAndRejections (node:internal/process/task_queues:103:5)\n    at async NeonPreparedQuery.execute (C:\\Users\\Asus\\orca\\workspaces\\periodistapp\\t-a73e432c-migration-verify\\node_modules\\src\\neon-serverless\\session.ts:147:11)\n    at async runMigrations (C:\\Users\\Asus\\orca\\workspaces\\periodistapp\\t-a73e432c-migration-verify\\src\\server\\db\\migrate.ts:8:3)\n    at async <anonymous> (C:\\Users\\Asus\\orca\\workspaces\\periodistapp\\t-a73e432c-migration-verify\\src\\server\\index.ts:391:5)' }
