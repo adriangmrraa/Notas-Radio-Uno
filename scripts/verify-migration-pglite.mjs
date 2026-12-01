@@ -159,9 +159,10 @@ if (pc02Migration) {
 //    0009 (membresías N:M), la 0010 (PC-09 dossier↔emisión), la 0011
 //    (PD-01 crudo de video), la 0012 (PD-05 sala en vivo), la 0016
 //    (PG-03 auto-publicación), la 0017 (PG-04 Zernio), la 0018 (PG-05 cola
-//    de publicación), la 0020 (PI-01 cola genérica) y la 0022 (PI-05
-//    manifest de backup) se aplican dos veces.
-for (const tag of ['0005', '0006', '0008', '0009', '0010', '0011', '0012', '0016', '0017', '0018', '0020', '0022']) {
+//    de publicación), la 0020 (PI-01 cola genérica), la 0022 (PI-05
+//    manifest de backup) y la 0031 (topic_pending_confirmations) se
+//    aplican dos veces.
+for (const tag of ['0005', '0006', '0008', '0009', '0010', '0011', '0012', '0016', '0017', '0018', '0020', '0022', '0031']) {
   const migration = files.find((f) => f.includes(tag));
   if (!migration) {
     console.error(`No se encontró la migración ${tag}`);
@@ -177,7 +178,7 @@ const { rows: tables } = await db.query(`
   WHERE schemaname = 'public'
     AND tablename IN ('usage_cycles','quota_operations','plan_addons','addon_purchases','billing_events',
       'persons','person_photos','face_embeddings','person_program','editorial_profiles',
-      'transmissions','scheduled_transmissions','user_tenants')
+      'transmissions','scheduled_transmissions','user_tenants','topic_pending_confirmations')
   ORDER BY tablename
 `);
 const tableNames = tables.map((r) => r.tablename);
@@ -185,6 +186,7 @@ const expectedTables = [
   'addon_purchases', 'billing_events', 'plan_addons', 'quota_operations', 'usage_cycles',
   'persons', 'person_photos', 'face_embeddings', 'person_program', 'editorial_profiles',
   'transmissions', 'scheduled_transmissions', 'user_tenants',
+  'topic_pending_confirmations',
 ];
 const missingTables = expectedTables.filter((t) => !tableNames.includes(t));
 if (missingTables.length > 0) {
