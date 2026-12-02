@@ -75,6 +75,7 @@ import type { Server } from 'socket.io';
 import { and, asc, count, eq, inArray, isNotNull, isNull, lte, ne } from 'drizzle-orm';
 
 import { db, type Database } from '../db/index.js';
+import { clipGenerationService } from './clipGenerationService.js';
 import { plans, subscriptions } from '../db/schema/billing.js';
 import {
   recordingSegments,
@@ -150,6 +151,16 @@ const PENDING_RUN_STATUSES = ['scheduled', 'waiting'] as const;
 const ACTIVE_RUN_STATUSES = ['live', 'processing'] as const;
 /** Estados reconciliados al boot (el proceso anterior murió con ellos). */
 const STALE_RUN_STATUSES = ['live', 'processing'] as const;
+
+/**
+ * Delay antes de generar auto-clips al cerrar una transmisión live — el
+ * último segmento puede seguir analizándose cuando el recorder termina.
+ * Env `CLIP_GEN_LIVE_DELAY_MS` (default 90s).
+ */
+const LIVE_CLIP_GEN_DELAY_MS = (() => {
+  const n = Number(process.env.CLIP_GEN_LIVE_DELAY_MS);
+  return Number.isFinite(n) && n >= 0 ? n : 90_000;
+})();
 
 const TICK_MS = 60_000;
 
@@ -983,6 +994,26 @@ function runRecordingInBackground(
           transmissionId: run.id,
           reason: res.reason,
         });
+      } else if (outcome.status === 'completed') {
+        // Auto-clips: los momentos 'detected' del análisis en vivo se
+        // convierten en jobs 'cut' (cut→reframe→subtitles→motion solo).
+        // Delay: el último segmento puede seguir analizándose cuando la
+        // grabación cierra — se espera antes de barrer los momentos.
+        const timer = setTimeout(() => {
+          clipGenerationService
+            .generateClipsFromMoments({
+              tenantId: run.tenantId,
+              transmissionId: run.id,
+            })
+            .catch((err) =>
+              log.error('[TransmissionScheduler] auto-clips falló', {
+                tenantId: run.tenantId,
+                transmissionId: run.id,
+                err,
+              }),
+            );
+        }, LIVE_CLIP_GEN_DELAY_MS);
+        timer.unref?.();
       }
     } catch (err) {
       await deps

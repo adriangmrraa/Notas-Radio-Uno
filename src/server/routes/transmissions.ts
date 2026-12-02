@@ -36,6 +36,7 @@ import {
     type IngestUrlInput,
     type IngestUrlResult,
 } from "../services/ingestUrlService.js";
+import { clipGenerationService } from "../services/clipGenerationService.js";
 import {
     startLiveTransmission,
     type StartLiveDeps,
@@ -127,6 +128,10 @@ export const transmissionsRouteDeps: {
     article: ArticleIngestDeps;
     ingestUrl?: (input: IngestUrlInput) => Promise<IngestUrlResult>;
     analyzeVod?: (tenantId: string, transmissionId: string) => Promise<void>;
+    generateClips?: (input: {
+        tenantId: string;
+        transmissionId: string;
+    }) => Promise<{ enqueued: number; skipped: number; momentIds: string[] }>;
 } = { vodUpload: {}, startLive: {}, article: {} };
 
 // ------------------------------------------------------------------
@@ -1039,6 +1044,52 @@ transmissionsRouter.post(
             }
             console.error("[Transmissions] Error al ingerir el artículo:", error);
             res.status(500).json({ error: "Error al ingerir el artículo" });
+        }
+    },
+);
+
+// ------------------------------------------------------------------
+// POST /api/transmissions/:id/generate-clips — dispara la generación de
+// clips desde los momentos detectados (kind='detected' → jobs 'cut' en la
+// cola de render; la cadena cut→reframe→subtitles→motion corre sola).
+// Idempotente: momentIds ya encolados viven en pipeline_config.autoClips.
+// ------------------------------------------------------------------
+transmissionsRouter.post(
+    "/:id/generate-clips",
+    requireAuth,
+    requireActiveSubscription,
+    async (req: Request, res: Response) => {
+        try {
+            const tenantId = req.auth!.tenantId;
+            const transmissionId = String(req.params.id ?? "");
+            if (!UUID_RE.test(transmissionId)) {
+                res.status(400).json({ error: "id inválido" });
+                return;
+            }
+            // La transmisión tiene que ser del tenant.
+            const [tx] = await db
+                .select({ id: transmissions.id })
+                .from(transmissions)
+                .where(
+                    and(
+                        eq(transmissions.id, transmissionId),
+                        eq(transmissions.tenantId, tenantId),
+                    ),
+                )
+                .limit(1);
+            if (!tx) {
+                res.status(404).json({ error: "Transmisión no encontrada" });
+                return;
+            }
+            const gen =
+                transmissionsRouteDeps.generateClips ??
+                ((input: { tenantId: string; transmissionId: string }) =>
+                    clipGenerationService.generateClipsFromMoments(input));
+            const result = await gen({ tenantId, transmissionId });
+            res.json(result);
+        } catch (error) {
+            console.error("[Transmissions] Error en generate-clips:", error);
+            res.status(500).json({ error: "Error al generar clips" });
         }
     },
 );

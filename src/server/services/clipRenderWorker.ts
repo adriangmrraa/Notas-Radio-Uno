@@ -44,7 +44,10 @@
  * sin DB, sin ffmpeg y sin timers.
  */
 import type { Server } from 'socket.io';
+import { and, eq } from 'drizzle-orm';
 
+import { db } from '../db/index.js';
+import { transmissionMoments } from '../db/schema/live.js';
 import { envInt } from '../lib/envInt.js';
 import {
   createDrizzleClipRenderQueueStore,
@@ -119,6 +122,36 @@ export interface ClipRenderWorkerDeps {
    */
   autoMotionAfterSubtitles?: boolean;
   /**
+   * Auto-encolar 'reframe' cuando un job 'cut' termina OK (clip → 9:16).
+   * Default: env `CLIP_AUTO_REFRAME` distinto de '0'/'false'/'off' (ON).
+   */
+  autoReframeAfterCut?: boolean;
+  /**
+   * Auto-encolar 'subtitles' cuando un job 'reframe' termina OK.
+   * Default: env `CLIP_AUTO_SUBTITLES` distinto de '0'/'false'/'off' (ON).
+   */
+  autoSubtitlesAfterReframe?: boolean;
+  /** Enqueue 'reframe' del auto-chain. Default: store.enqueue kind='reframe'. */
+  enqueueReframe?: (input: {
+    tenantId: string;
+    clipId: string;
+  }) => Promise<unknown>;
+  /** Enqueue 'subtitles' del auto-chain. Default: store.enqueue kind='subtitles'. */
+  enqueueSubtitles?: (input: {
+    tenantId: string;
+    clipId: string;
+  }) => Promise<unknown>;
+  /**
+   * Vincula `transmission_moments.clip_id` cuando el job 'cut' nació de un
+   * momento detectado (payload.momentId — clipGenerationService). Sin
+   * momentId es no-op. Default: update drizzle.
+   */
+  linkMomentClip?: (input: {
+    tenantId: string;
+    momentId: string;
+    clipId: string;
+  }) => Promise<void>;
+  /**
    * Enqueue usado por el auto-encolado. Default: `store.enqueue` del store
    * resuelto (así los tests con store en memoria ven el job sin tocar la cola
    * real).
@@ -142,6 +175,21 @@ interface ResolvedWorkerDeps {
     input: RenderMotionVideoInput,
   ) => Promise<RenderMotionVideoResult>;
   autoMotionAfterSubtitles: boolean;
+  autoReframeAfterCut: boolean;
+  autoSubtitlesAfterReframe: boolean;
+  enqueueReframe: (input: {
+    tenantId: string;
+    clipId: string;
+  }) => Promise<unknown>;
+  enqueueSubtitles: (input: {
+    tenantId: string;
+    clipId: string;
+  }) => Promise<unknown>;
+  linkMomentClip: (input: {
+    tenantId: string;
+    momentId: string;
+    clipId: string;
+  }) => Promise<void>;
   enqueueMotion: (input: {
     tenantId: string;
     clipId: string;
@@ -170,6 +218,49 @@ function resolveDeps(deps: ClipRenderWorkerDeps): ResolvedWorkerDeps {
       !['0', 'false', 'off'].includes(
         (process.env.MOTION_VIDEO_AUTO ?? '').trim().toLowerCase(),
       ),
+    autoReframeAfterCut:
+      deps.autoReframeAfterCut ??
+      !['0', 'false', 'off'].includes(
+        (process.env.CLIP_AUTO_REFRAME ?? '').trim().toLowerCase(),
+      ),
+    autoSubtitlesAfterReframe:
+      deps.autoSubtitlesAfterReframe ??
+      !['0', 'false', 'off'].includes(
+        (process.env.CLIP_AUTO_SUBTITLES ?? '').trim().toLowerCase(),
+      ),
+    enqueueReframe:
+      deps.enqueueReframe ??
+      (async (v) => {
+        await store.enqueue({
+          tenantId: v.tenantId,
+          clipId: v.clipId,
+          kind: 'reframe',
+          payload: { clipId: v.clipId },
+        });
+      }),
+    enqueueSubtitles:
+      deps.enqueueSubtitles ??
+      (async (v) => {
+        await store.enqueue({
+          tenantId: v.tenantId,
+          clipId: v.clipId,
+          kind: 'subtitles',
+          payload: { clipId: v.clipId },
+        });
+      }),
+    linkMomentClip:
+      deps.linkMomentClip ??
+      (async (v) => {
+        await db
+          .update(transmissionMoments)
+          .set({ clipId: v.clipId })
+          .where(
+            and(
+              eq(transmissionMoments.id, v.momentId),
+              eq(transmissionMoments.tenantId, v.tenantId),
+            ),
+          );
+      }),
     enqueueMotion:
       deps.enqueueMotion ??
       (async (v) => {
@@ -268,6 +359,34 @@ export function createClipRenderWorker(
           videoPath: result.videoPath,
           durationSec: result.durationSec,
         });
+        // El clip nació de un momento detectado (clipGenerationService) →
+        // vincular moment.clip_id para que la sala muestre el badge.
+        const momentId = (job.payload as { momentId?: unknown }).momentId;
+        if (typeof momentId === 'string' && momentId) {
+          resolved
+            .linkMomentClip({
+              tenantId: job.tenantId,
+              momentId,
+              clipId: result.clipId,
+            })
+            .catch((err) =>
+              console.error(
+                '[ClipRenderWorker] linkMomentClip falló:',
+                errorMessage(err),
+              ),
+            );
+        }
+        // Cadena automática: cut → reframe (9:16) → subtitles → motion.
+        if (resolved.autoReframeAfterCut) {
+          resolved
+            .enqueueReframe({ tenantId: job.tenantId, clipId: result.clipId })
+            .catch((err) =>
+              console.error(
+                '[ClipRenderWorker] auto-enqueue reframe falló:',
+                errorMessage(err),
+              ),
+            );
+        }
       } else {
         // 'reframe' (PF-02) / 'subtitles' (PF-03): el clip YA existe —
         // `payload.clipId` es la fuente de verdad; `job.clipId` (FK de la
@@ -291,6 +410,17 @@ export function createClipRenderWorker(
             videoPath: result.videoPath,
             layout: result.layout,
           });
+          // reframe → subtitles (después subtitles → motion, más abajo).
+          if (resolved.autoSubtitlesAfterReframe) {
+            resolved
+              .enqueueSubtitles({ tenantId: job.tenantId, clipId: result.clipId })
+              .catch((err) =>
+                console.error(
+                  '[ClipRenderWorker] auto-enqueue subtitles falló:',
+                  errorMessage(err),
+                ),
+              );
+          }
         } else if (job.kind === 'subtitles') {
           // 'subtitles': quema cues + logo + progreso sobre el videoPath
           // vigente del clip (post-reframe si existe, post-cut si no).

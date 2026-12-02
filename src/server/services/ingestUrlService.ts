@@ -47,6 +47,7 @@ import {
 } from './vodUploadService.js';
 import { detectLiveStream, type LiveDetectionResult } from './liveDetectorService.js';
 import { analysisEngineService } from './analysisEngineService.js';
+import { clipGenerationService } from './clipGenerationService.js';
 import { serializeTransmission, type TransmissionRow } from './transmissionService.js';
 
 const execFileAsync = promisify(execFile);
@@ -328,6 +329,15 @@ export async function analyzeVodTransmission(
     await setVodStatus(tenantId, transmissionId, 'done').catch((err) =>
       console.error('[IngestUrl] no se pudo marcar done:', err),
     );
+    // Momentos detectados → jobs 'cut' (la cadena cut→reframe→subtitles→
+    // motion corre sola en el worker). Fire-and-forget: un fallo acá no
+    // invalida el análisis ya hecho.
+    const clipGen = await clipGenerationService
+      .generateClipsFromMoments({ tenantId, transmissionId })
+      .catch((err) => {
+        console.error('[IngestUrl] generación de clips falló:', err);
+        return null;
+      });
     const [row] = await db
       .select()
       .from(transmissions)
@@ -343,7 +353,7 @@ export async function analyzeVodTransmission(
     }
     emitToTenantRooms(
       'transmission:analysis:done',
-      { transmissionId, summary },
+      { transmissionId, summary, clipsEnqueued: clipGen?.enqueued ?? 0 },
       tenantId,
       transmissionId,
     );
