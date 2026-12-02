@@ -31,6 +31,10 @@ import {
   clipRenderQueueService,
   type ClipRenderJob,
 } from '../services/clipRenderQueueService.js';
+import {
+  videoMotionService,
+  type MotionFormat,
+} from '../services/videoMotionService.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
@@ -59,6 +63,11 @@ export const clipsRouteDeps: {
     jobId: string,
     tenantId: string,
   ) => Promise<ClipRenderJob | null>;
+  enqueueMotionVideo?: (input: {
+    tenantId: string;
+    clipId: string;
+    format?: MotionFormat;
+  }) => Promise<ClipRenderJob>;
 } = {};
 
 /** reason del ClipRecutError → HTTP (contrato del slice PF-05). */
@@ -170,6 +179,73 @@ export function registerClipRoutes(app: Express): void {
     } catch (err) {
       const e = err as Error;
       res.status(500).json({ error: `Error al servir video: ${e.message}` });
+    }
+  });
+
+  // ──────────────────────────────────────────────────────────────────────────
+  // POST /api/clips/:id/motion-video — Encolar video motion-only (kind 'motion')
+  //
+  // Body opcional {format: 'vertical'|'horizontal'} (default vertical).
+  // 202 con el job — el worker lo renderiza con Remotion y guarda el path en
+  // clip.metadata.motionVideo.
+  // ──────────────────────────────────────────────────────────────────────────
+  app.post('/api/clips/:id/motion-video', requireAuth, async (req: Request, res: Response): Promise<void> => {
+    const tenantId = req.auth!.tenantId;
+    const { id } = req.params;
+    const format = (req.body as { format?: string } | undefined)?.format;
+
+    try {
+      const clip = await getClipById(id, tenantId);
+      if (!clip) {
+        res.status(404).json({ error: 'Clip no encontrado' });
+        return;
+      }
+      const enqueue = clipsRouteDeps.enqueueMotionVideo ??
+        ((input: { tenantId: string; clipId: string; format?: MotionFormat }) =>
+          videoMotionService.enqueueMotionVideo(input));
+      const job = await enqueue({
+        tenantId,
+        clipId: id,
+        format: format === 'horizontal' ? 'horizontal' : 'vertical',
+      });
+      res.status(202).json({ jobId: job.id, status: job.status });
+    } catch (err) {
+      const e = err as Error;
+      res.status(500).json({ error: `Error al encolar el video motion: ${e.message}` });
+    }
+  });
+
+  // ──────────────────────────────────────────────────────────────────────────
+  // GET /api/clips/:id/motion-video — Servir el MP4 motion-only si existe
+  // ──────────────────────────────────────────────────────────────────────────
+  app.get('/api/clips/:id/motion-video', requireAuth, async (req: Request, res: Response): Promise<void> => {
+    const tenantId = req.auth!.tenantId;
+    const { id } = req.params;
+
+    try {
+      const clip = await getClipById(id, tenantId);
+      if (!clip) {
+        res.status(404).json({ error: 'Clip no encontrado' });
+        return;
+      }
+      const motion = (clip.metadata as Record<string, unknown> | null)?.motionVideo as
+        | { path?: string }
+        | undefined;
+      const videoPath = motion?.path;
+      if (!videoPath || !fs.existsSync(videoPath)) {
+        res.status(404).json({ error: 'El clip aún no tiene video motion generado' });
+        return;
+      }
+      const stat = fs.statSync(videoPath);
+      res.writeHead(200, {
+        'Content-Length': stat.size,
+        'Content-Type': 'video/mp4',
+        'Content-Disposition': `attachment; filename="motion_${id}.mp4"`,
+      });
+      fs.createReadStream(videoPath).pipe(res);
+    } catch (err) {
+      const e = err as Error;
+      res.status(500).json({ error: `Error al servir el video motion: ${e.message}` });
     }
   });
 

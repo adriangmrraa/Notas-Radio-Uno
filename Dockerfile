@@ -36,15 +36,34 @@ RUN npx drizzle-kit generate
 FROM node:20-slim
 
 # System deps: ffmpeg + yt-dlp (no Python/Whisper needed — using OpenAI API)
-# Sin Chromium: los clip_render_jobs productivos (kinds cut/reframe/subtitles)
-# son puro ffmpeg. El render Remotion de clipService queda opt-in LOCAL
-# (`npm run remotion:studio` / `remotion:render`); soportarlo en contenedor
-# exigiría Chrome headless + libs X (~400MB extra) sin caller en runtime.
+# + libs de Chrome headless para renders Remotion (kind 'motion' de
+# clip_render_jobs). chrome-headless-shell (no Chromium completo) se
+# descarga en el build con `remotion browser ensure`.
 RUN apt-get update && apt-get install -y --no-install-recommends \
     ffmpeg \
     curl \
     ca-certificates \
     openssl \
+    libnss3 \
+    libnspr4 \
+    libatk1.0-0 \
+    libatk-bridge2.0-0 \
+    libcups2 \
+    libdrm2 \
+    libxkbcommon0 \
+    libxcomposite1 \
+    libxdamage1 \
+    libxfixes3 \
+    libxrandr2 \
+    libgbm1 \
+    libasound2 \
+    libpango-1.0-0 \
+    libcairo2 \
+    libx11-6 \
+    libxcb1 \
+    libxext6 \
+    libxi6 \
+    libxtst6 \
     && rm -rf /var/lib/apt/lists/*
 
 # yt-dlp binary
@@ -60,6 +79,16 @@ RUN npm ci --omit=dev
 
 # Compiled output from builder
 COPY --from=builder /app/dist/ dist/
+
+# Remotion: deps + chrome-headless-shell para `npx remotion render`
+# (MomentVideoV/H — videos motion-only de clip_render_jobs kind='motion').
+COPY remotion/package*.json remotion/
+WORKDIR /app/remotion
+RUN npm ci --omit=dev
+WORKDIR /app
+COPY remotion/src remotion/src
+COPY remotion/tsconfig.json remotion/
+RUN cd remotion && npx remotion browser ensure
 
 # Drizzle migrations
 COPY --from=builder /app/drizzle/ drizzle/

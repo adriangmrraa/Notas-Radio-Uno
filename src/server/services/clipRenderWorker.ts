@@ -66,6 +66,12 @@ import {
   type BurnSubtitlesInput,
   type BurnSubtitlesResult,
 } from './clipSubtitleService.js';
+import {
+  videoMotionService,
+  type MotionFormat,
+  type RenderMotionVideoInput,
+  type RenderMotionVideoResult,
+} from './videoMotionService.js';
 
 /** Intervalo de claim por default: 10 s (env `RENDER_WORKER_POLL_MS`). */
 export const POLL_MS = 10_000;
@@ -100,6 +106,28 @@ export interface ClipRenderWorkerDeps {
   burnSubtitles?: (
     input: BurnSubtitlesInput,
   ) => Promise<BurnSubtitlesResult>;
+  /**
+   * Default: `videoMotionService.renderMotionVideo` — render Remotion del
+   * video motion-only del clip (kind 'motion').
+   */
+  motionRender?: (
+    input: RenderMotionVideoInput,
+  ) => Promise<RenderMotionVideoResult>;
+  /**
+   * Auto-encolar 'motion' cuando un job 'subtitles' termina OK.
+   * Default: env `MOTION_VIDEO_AUTO` distinto de '0'/'false' (ON por defecto).
+   */
+  autoMotionAfterSubtitles?: boolean;
+  /**
+   * Enqueue usado por el auto-encolado. Default: `store.enqueue` del store
+   * resuelto (así los tests con store en memoria ven el job sin tocar la cola
+   * real).
+   */
+  enqueueMotion?: (input: {
+    tenantId: string;
+    clipId: string;
+    format?: MotionFormat;
+  }) => Promise<unknown>;
   now?: () => Date;
   /** Backoff en ms según el nº de intento ya consumido. Default lineal 1min. */
   backoffMs?: (attempts: number) => number;
@@ -110,13 +138,23 @@ interface ResolvedWorkerDeps {
   cutRawWindow: (input: CutRawWindowInput) => Promise<CutRawWindowResult>;
   reframeClip: (input: ReframeClipInput) => Promise<ReframeClipResult>;
   burnSubtitles: (input: BurnSubtitlesInput) => Promise<BurnSubtitlesResult>;
+  motionRender: (
+    input: RenderMotionVideoInput,
+  ) => Promise<RenderMotionVideoResult>;
+  autoMotionAfterSubtitles: boolean;
+  enqueueMotion: (input: {
+    tenantId: string;
+    clipId: string;
+    format?: MotionFormat;
+  }) => Promise<unknown>;
   now: () => Date;
   backoffMs: (attempts: number) => number;
 }
 
 function resolveDeps(deps: ClipRenderWorkerDeps): ResolvedWorkerDeps {
+  const store = deps.store ?? createDrizzleClipRenderQueueStore();
   return {
-    store: deps.store ?? createDrizzleClipRenderQueueStore(),
+    store,
     cutRawWindow:
       deps.cutRawWindow ?? ((input) => clipCutterService.cutRawWindow(input)),
     reframeClip:
@@ -124,6 +162,24 @@ function resolveDeps(deps: ClipRenderWorkerDeps): ResolvedWorkerDeps {
     burnSubtitles:
       deps.burnSubtitles ??
       ((input) => clipSubtitleService.burnSubtitles(input)),
+    motionRender:
+      deps.motionRender ??
+      ((input) => videoMotionService.renderMotionVideo(input)),
+    autoMotionAfterSubtitles:
+      deps.autoMotionAfterSubtitles ??
+      !['0', 'false', 'off'].includes(
+        (process.env.MOTION_VIDEO_AUTO ?? '').trim().toLowerCase(),
+      ),
+    enqueueMotion:
+      deps.enqueueMotion ??
+      (async (v) => {
+        await store.enqueue({
+          tenantId: v.tenantId,
+          clipId: v.clipId,
+          kind: 'motion',
+          payload: { clipId: v.clipId, format: v.format ?? 'vertical' },
+        });
+      }),
     now: deps.now ?? (() => new Date()),
     backoffMs: deps.backoffMs ?? ((attempts) => attempts * BACKOFF_STEP_MS),
   };
@@ -176,7 +232,8 @@ export function createClipRenderWorker(
     if (
       job.kind !== 'cut' &&
       job.kind !== 'reframe' &&
-      job.kind !== 'subtitles'
+      job.kind !== 'subtitles' &&
+      job.kind !== 'motion'
     ) {
       // Kind desconocido → terminal sin reintento (retry:false).
       const updated = await store.markFailed(
@@ -234,7 +291,7 @@ export function createClipRenderWorker(
             videoPath: result.videoPath,
             layout: result.layout,
           });
-        } else {
+        } else if (job.kind === 'subtitles') {
           // 'subtitles': quema cues + logo + progreso sobre el videoPath
           // vigente del clip (post-reframe si existe, post-cut si no).
           const result = await resolved.burnSubtitles({
@@ -248,6 +305,41 @@ export function createClipRenderWorker(
             kind: job.kind,
             videoPath: result.videoPath,
             cues: result.cues,
+          });
+          // Última etapa del clip → video motion-only automático
+          // (MOTION_VIDEO_AUTO=0 lo apaga). Fire-and-forget: un fallo del
+          // enqueue no debe tirar el job ya terminado.
+          if (resolved.autoMotionAfterSubtitles && clipId) {
+            resolved
+              .enqueueMotion({ tenantId: job.tenantId, clipId })
+              .catch((err) =>
+                console.error(
+                  '[ClipRenderWorker] auto-enqueue motion falló:',
+                  errorMessage(err),
+                ),
+              );
+          }
+        } else {
+          // 'motion': video Remotion motion-only del clip. clipId viene de
+          // payload.clipId (fuente de verdad) con job.clipId de fallback.
+          const payloadClipId = (job.payload as { clipId?: unknown }).clipId;
+          const motionClipId =
+            typeof payloadClipId === 'string' && payloadClipId
+              ? payloadClipId
+              : (job.clipId ?? '');
+          const payloadFormat = (job.payload as { format?: unknown }).format;
+          const result = await resolved.motionRender({
+            tenantId: job.tenantId,
+            clipId: motionClipId,
+            format: payloadFormat === 'horizontal' ? 'horizontal' : 'vertical',
+          });
+          await store.markDone(job.id, { clipId: result.clipId });
+          emitToTenant(io, job.tenantId, 'clip:render:done', {
+            jobId: job.id,
+            clipId: result.clipId,
+            kind: job.kind,
+            videoPath: result.videoPath,
+            format: result.format,
           });
         }
       }

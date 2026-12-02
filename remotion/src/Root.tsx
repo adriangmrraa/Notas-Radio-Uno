@@ -2,10 +2,35 @@ import React from "react";
 import { Composition } from "remotion";
 import { QuoteClip } from "./compositions/QuoteClip";
 import { NewsClip } from "./compositions/NewsClip";
+import { MomentVideo, MOMENT_VIDEO_DEFAULT_PROPS, type MomentVideoProps } from "./compositions/MomentVideo";
+
+const momentMetadata = ({ props }: { props: MomentVideoProps }) => ({
+  durationInFrames: Math.max(60, Math.round((props.durationInSeconds || 15) * 30)),
+});
 
 export const RemotionRoot: React.FC = () => {
   return (
     <>
+      <Composition
+        id="MomentVideoV"
+        component={MomentVideo}
+        durationInFrames={450}
+        fps={30}
+        width={1080}
+        height={1920}
+        defaultProps={MOMENT_VIDEO_DEFAULT_PROPS}
+        calculateMetadata={momentMetadata}
+      />
+      <Composition
+        id="MomentVideoH"
+        component={MomentVideo}
+        durationInFrames={450}
+        fps={30}
+        width={1920}
+        height={1080}
+        defaultProps={MOMENT_VIDEO_DEFAULT_PROPS}
+        calculateMetadata={momentMetadata}
+      />
       <Composition
         id="QuoteClip"
         component={QuoteClip}
