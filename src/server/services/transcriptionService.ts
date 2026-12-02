@@ -315,11 +315,14 @@ async function transcribeWithAssemblyAI(filePath: string): Promise<DiarizedTrans
   const uploadUrl = uploadRes.data.upload_url;
 
   // 2. Create transcript with diarization
+  // speech_models (plural, array ordenado de fallback) — el singular
+  // `speech_model` está deprecado: da 400 con modelos vigentes.
+  const speechModel = resolveAnalysisModel('transcription', 'assemblyai');
   const transcriptRes = await axios.post(`${baseUrl}/transcript`, {
     audio_url: uploadUrl,
     speaker_labels: true,
     language_code: 'es',
-    speech_model: 'universal-3-pro',
+    speech_models: [speechModel],
   }, { headers });
   const transcriptId = transcriptRes.data.id;
 

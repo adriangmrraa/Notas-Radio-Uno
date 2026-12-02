@@ -116,7 +116,8 @@ async function detectWithGemini(text: string, editorialBlock?: string): Promise<
   if (text.trim().length < 50) return [];
 
   try {
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${apiKey}`;
+    const model = process.env.GEMINI_ALERT_MODEL || 'gemini-3.8-flash';
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
 
     const body = {
       contents: [{ role: "user", parts: [{ text: GEMINI_ALERT_PROMPT(text, editorialBlock) }] }],

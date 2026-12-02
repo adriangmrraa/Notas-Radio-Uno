@@ -93,7 +93,7 @@ Responde en JSON con esta estructura:
 }`;
 
   try {
-    const model = "gemini-2.5-flash";
+    const model = process.env.GEMINI_SEARCH_MODEL || "gemini-3.8-flash";
     const url = `${GEMINI_API}/${model}:generateContent?key=${apiKey}`;
 
     const body: GeminiGroundedRequestBody = {

@@ -48,6 +48,15 @@ import { log } from '../lib/logger.js';
  *                                  par de gemini-2.5-flash hasta publicación)
  * gpt-4o:          $2.50 / $10.00 (openai.com — 'openai-vision' del registry)
  *
+ * Defaults 2026-12 (verificados contra OpenRouter /models + docs oficiales):
+ * google/gemini-3.5-flash-lite: $0.30 / $2.50 (openrouter.ai — 'analysis')
+ * deepseek/deepseek-v4.1-flash: $0.05 / $0.57 (openrouter.ai — 'content')
+ * google/gemini-3.8-flash:      $0.75 / $3.75 (openrouter.ai — proxy del
+ *                                  directo google; precio nativo no publicado
+ *                                  por Google, estimado a par del gateway)
+ * gpt-6.1-terra:     $2.00 / $12.00 (estimado a par de gpt-5.6-terra en
+ *                                  OpenRouter hasta publicación de precio)
+ *
  * Modelo no listado ⇒ costo null (se registra el evento igual).
  */
 export const AI_MODEL_PRICING_USD_PER_1M: Record<
@@ -60,6 +69,10 @@ export const AI_MODEL_PRICING_USD_PER_1M: Record<
   'gpt-4o-mini': { input: 0.15, output: 0.6 },
   'gemini-3.0-flash': { input: 0.3, output: 2.5 },
   'gpt-4o': { input: 2.5, output: 10 },
+  'google/gemini-3.5-flash-lite': { input: 0.3, output: 2.5 },
+  'deepseek/deepseek-v4.1-flash': { input: 0.05, output: 0.57 },
+  'google/gemini-3.8-flash': { input: 0.75, output: 3.75 },
+  'gpt-6.1-terra': { input: 2.0, output: 12.0 },
 };
 
 /** prompt*in + completion*out por 1M tokens. null si el modelo no tiene precio. */

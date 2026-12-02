@@ -132,7 +132,7 @@ const TR_A1 = 'transmission-a1';
 const TR_A2 = 'transmission-a2';
 const T0 = new Date('2026-11-11T12:00:00.000Z');
 
-const ENV_KEYS = ['DEEPSEEK_API_KEY', 'GEMINI_API_KEY', 'OPENAI_API_KEY'];
+const ENV_KEYS = ['DEEPSEEK_API_KEY', 'GEMINI_API_KEY', 'OPENAI_API_KEY', 'OPEN_ROUTER_API_KEY'];
 let savedEnv: Record<string, string | undefined> = {};
 
 afterEach(() => {
