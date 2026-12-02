@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, Navigate, useNavigate } from 'react-router-dom';
 import { Newspaper, Mail, Lock, ArrowRight, Zap } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 
@@ -8,7 +8,7 @@ export function Login() {
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
-  const { login } = useAuth();
+  const { login, isAuthenticated, isLoading: authLoading } = useAuth();
   const navigate = useNavigate();
 
   const handleSubmit = async (e: FormEvent) => {
@@ -24,6 +24,18 @@ export function Login() {
       setLoading(false);
     }
   };
+
+  // Sesión ya activa ⇒ /login es un callejón sin salida: mandar al dashboard.
+  if (authLoading) {
+    return (
+      <div className="dark min-h-screen bg-void flex items-center justify-center">
+        <div className="w-8 h-8 border-2 border-cyan-400 border-t-transparent rounded-full animate-spin" />
+      </div>
+    );
+  }
+  if (isAuthenticated) {
+    return <Navigate to="/dashboard" replace />;
+  }
 
   return (
     <div className="dark min-h-screen bg-void flex items-center justify-center px-4 relative overflow-hidden">
