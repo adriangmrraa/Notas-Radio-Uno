@@ -46,7 +46,14 @@ function createProviderClient(provider: AIProvider) {
       return createOpenAI({
         apiKey,
       });
-    
+
+    case 'openrouter':
+      // OpenRouter es OpenAI-compatible — mismo client, otro baseURL.
+      return createOpenAI({
+        apiKey,
+        baseURL: 'https://openrouter.ai/api/v1',
+      });
+
     default:
       throw new Error(`Unsupported provider: ${provider}`);
   }
@@ -63,6 +70,10 @@ function getModelForProvider(provider: AIProvider): string {
       return 'gemini-2.0-flash';
     case 'openai':
       return 'gpt-4o-mini';
+    case 'openrouter':
+      // OPENROUTER_MODEL switchea el modelo del gateway sin tocar código
+      // (ej. 'deepseek/deepseek-chat-v3.1', 'google/gemini-2.5-flash').
+      return process.env.OPENROUTER_MODEL || 'openai/gpt-4o-mini';
     default:
       return 'deepseek-chat';
   }
@@ -81,7 +92,7 @@ async function executeGenerate(
     json?: boolean;
   },
   usageCtx?: AiUsageContext,
-): Promise<{ text: string; provider: 'deepseek' | 'google' | 'openai' }> {
+): Promise<{ text: string; provider: AIProvider }> {
   const model = getModelForProvider(provider);
   const client = createProviderClient(provider);
 
@@ -97,7 +108,7 @@ async function executeGenerate(
 
   // Add JSON mode support for compatible providers
   if (options.json) {
-    if (provider === 'deepseek' || provider === 'openai') {
+    if (provider === 'deepseek' || provider === 'openai' || provider === 'openrouter') {
       generateOptions.responseFormat = { type: 'json_object' };
     } else if (provider === 'google') {
       generateOptions.providerOptions = { 
@@ -184,7 +195,9 @@ function executeStream(
  * Tries providers in order: deepseek -> google -> openai
  */
 export async function chatCompletion(options: ChatCompletionOptions): Promise<ChatCompletionResult> {
-  const providers: AIProvider[] = ['deepseek', 'google', 'openai'];
+  // OpenRouter primero: una sola key para todos los tenants en prod; el
+  // resto queda como fallback si la key no está configurada o falla.
+  const providers: AIProvider[] = ['openrouter', 'deepseek', 'google', 'openai'];
   
   for (const provider of providers) {
     try {
@@ -268,9 +281,9 @@ export async function generateTextWithFallback(
   },
   preferredProvider?: AIProvider
 ): Promise<{ text: string; provider: AIProvider }> {
-  const providers: AIProvider[] = preferredProvider 
-    ? [preferredProvider, ...(['deepseek', 'google', 'openai'].filter(p => p !== preferredProvider) as AIProvider[])]
-    : ['deepseek', 'google', 'openai'];
+  const providers: AIProvider[] = preferredProvider
+    ? [preferredProvider, ...(['openrouter', 'deepseek', 'google', 'openai'].filter(p => p !== preferredProvider) as AIProvider[])]
+    : ['openrouter', 'deepseek', 'google', 'openai'];
 
   for (const provider of providers) {
     try {

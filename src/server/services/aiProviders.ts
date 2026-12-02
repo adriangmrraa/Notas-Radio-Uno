@@ -7,7 +7,7 @@
 
 import { limiters } from "./rateLimiter.js";
 
-export type AIProvider = 'deepseek' | 'google' | 'openai';
+export type AIProvider = 'deepseek' | 'google' | 'openai' | 'openrouter';
 
 export interface ProviderConfig {
   name: string;
@@ -46,6 +46,15 @@ export const PROVIDERS: Record<AIProvider, ProviderConfig> = {
     apiKeyEnvVar: 'OPENAI_API_KEY',
     baseURL: 'https://api.openai.com/v1',
     model: 'gpt-4o-mini',
+    limiter: limiters.deepseek, // Reuse deepseek limiter as fallback
+    supportsStreaming: true,
+    supportsJSON: true,
+  },
+  openrouter: {
+    name: 'OpenRouter',
+    apiKeyEnvVar: 'OPEN_ROUTER_API_KEY',
+    baseURL: 'https://openrouter.ai/api/v1',
+    model: 'openai/gpt-4o-mini',
     limiter: limiters.deepseek, // Reuse deepseek limiter as fallback
     supportsStreaming: true,
     supportsJSON: true,

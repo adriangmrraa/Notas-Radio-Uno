@@ -17,6 +17,59 @@ dotenv.config();
 
 const DEEPSEEK_API = "https://api.deepseek.com/chat/completions";
 const GEMINI_API = "https://generativelanguage.googleapis.com/v1beta/models";
+const OPENROUTER_API = "https://openrouter.ai/api/v1/chat/completions";
+
+// ─── OpenRouter ───
+
+/**
+ * OpenRouter es OpenAI-compatible: una sola key (OPEN_ROUTER_API_KEY) rutea
+ * a cualquier modelo según `OPENROUTER_MODEL`. Sin response_format — el
+ * modelo es switcheable por env y no todos lo soportan; los callers
+ * parsean con `extractJSON` de todas formas.
+ */
+async function callOpenRouter({
+  systemPrompt,
+  userPrompt,
+  temperature = 0.5,
+  maxTokens = 1000,
+  usageContext,
+}: ChatCompletionOptions): Promise<string | null> {
+  const apiKey = process.env.OPEN_ROUTER_API_KEY;
+  if (!apiKey) return null;
+
+  const model = process.env.OPENROUTER_MODEL || "openai/gpt-4o-mini";
+  const messages: Array<{ role: string; content: string }> = [];
+  if (systemPrompt) messages.push({ role: "system", content: systemPrompt });
+  messages.push({ role: "user", content: userPrompt });
+
+  await limiters.deepseek.acquire();
+
+  return withAiUsageRecording(
+    { provider: 'openrouter', model, usageCtx: usageContext },
+    async () => {
+      const response = await axios.post(OPENROUTER_API, {
+        model,
+        messages,
+        temperature,
+        max_tokens: maxTokens,
+        stream: false,
+      }, {
+        headers: {
+          Authorization: `Bearer ${apiKey}`,
+          "Content-Type": "application/json",
+          "HTTP-Referer": process.env.FRONTEND_URL || "https://periodistapp.local",
+          "X-Title": "PeriodistApp",
+        },
+        timeout: 90000,
+      });
+
+      return {
+        value: response.data.choices[0].message.content as string,
+        usage: response.data.usage,
+      };
+    },
+  );
+}
 
 // ─── DeepSeek ───
 
@@ -141,6 +194,18 @@ async function callGemini({
  * Ejecuta una completion de IA. Prueba DeepSeek primero, Gemini como fallback.
  */
 export async function chatCompletion(options: ChatCompletionOptions): Promise<ChatCompletionResult> {
+  // Intento 0: OpenRouter (key única multi-tenant en prod)
+  try {
+    const result = await callOpenRouter(options);
+    if (result) return { text: result, provider: "openrouter" };
+  } catch (error: unknown) {
+    const axiosErr = error as AxiosError<{ error?: { message?: string } }>;
+    console.error(
+      "[AI] OpenRouter error:",
+      axiosErr.response?.data?.error?.message || axiosErr.message,
+    );
+  }
+
   // Intento 1: DeepSeek
   try {
     const result = await callDeepSeek(options);
@@ -166,7 +231,7 @@ export async function chatCompletion(options: ChatCompletionOptions): Promise<Ch
   }
 
   throw new Error(
-    "Ningun proveedor de IA disponible. Configura DEEPSEEK_API_KEY o GEMINI_API_KEY en las variables de entorno.",
+    "Ningun proveedor de IA disponible. Configura OPEN_ROUTER_API_KEY, DEEPSEEK_API_KEY o GEMINI_API_KEY en las variables de entorno.",
   );
 }
 

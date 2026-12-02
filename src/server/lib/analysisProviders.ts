@@ -113,6 +113,16 @@ const OPENAI_VISION: AnalysisProviderDef = {
   supports: { imageInput: true },
 };
 
+const OPENROUTER: AnalysisProviderDef = {
+  id: 'openrouter',
+  label: 'OpenRouter (gateway multi-modelo)',
+  processes: ['analysis', 'image'],
+  envKeys: ['OPEN_ROUTER_API_KEY'],
+  defaultModel: 'google/gemini-2.5-flash',
+  modelEnvKey: 'OPENROUTER_ANALYSIS_MODEL',
+  supports: { imageInput: true },
+};
+
 const ASSEMBLYAI: AnalysisProviderDef = {
   id: 'assemblyai',
   label: 'AssemblyAI (transcripción + diarización)',
@@ -134,6 +144,7 @@ const WHISPER: AnalysisProviderDef = {
 };
 
 export const ANALYSIS_PROVIDERS: readonly AnalysisProviderDef[] = [
+  OPENROUTER,
   GEMINI,
   OPENAI_VISION,
   ASSEMBLYAI,
@@ -146,9 +157,11 @@ export const ANALYSIS_PROVIDERS: readonly AnalysisProviderDef[] = [
  * como timeline primario, Whisper fallback; imagen = Gemini.
  */
 const PROCESS_PREFERENCES: Record<AnalysisProcess, readonly string[]> = {
-  analysis: ['gemini', 'openai-vision'],
+  // OpenRouter primero: una sola key para todos los tenants; el modelo se
+  // switchea por env (OPENROUTER_ANALYSIS_MODEL / ANALYSIS_MODEL_<PROCESO>).
+  analysis: ['openrouter', 'gemini', 'openai-vision'],
   transcription: ['assemblyai', 'whisper'],
-  image: ['gemini', 'openai-vision'],
+  image: ['openrouter', 'gemini', 'openai-vision'],
 };
 
 // ---------------------------------------------------------------------------

@@ -621,6 +621,38 @@ export async function callAnalysisProvider(
     );
   }
 
+  if (provider.id === 'openrouter') {
+    // OpenRouter es OpenAI-compatible. NO se manda response_format: el
+    // modelo se switchea por env y varios modelos baratos no lo soportan —
+    // los prompts ya exigen JSON y el parseo es defensivo.
+    return withAiUsageRecording(
+      { provider: 'openrouter', model: provider.model, usageCtx },
+      async () => {
+        const res = await axios.post(
+          'https://openrouter.ai/api/v1/chat/completions',
+          {
+            model: provider.model,
+            messages: [{ role: 'user', content: prompt }],
+            temperature: 0.2,
+            max_tokens: 4096,
+          },
+          {
+            headers: {
+              Authorization: `Bearer ${apiKey}`,
+              'Content-Type': 'application/json',
+              'HTTP-Referer': process.env.FRONTEND_URL || 'https://periodistapp.local',
+              'X-Title': 'PeriodistApp',
+            },
+            timeout: 60_000,
+          },
+        );
+        const text = res.data?.choices?.[0]?.message?.content;
+        if (!text) throw new Error(`OpenRouter (${provider.model}) devolvió una respuesta vacía`);
+        return { value: String(text), usage: res.data?.usage };
+      },
+    );
+  }
+
   if (provider.id === 'openai-vision') {
     return withAiUsageRecording(
       { provider: 'openai-vision', model: provider.model, usageCtx },

@@ -27,6 +27,8 @@ import {
 } from '../src/server/lib/analysisProviders';
 
 const ENV_KEYS = [
+    'OPEN_ROUTER_API_KEY',
+    'OPENROUTER_ANALYSIS_MODEL',
     'GEMINI_API_KEY',
     'OPENAI_API_KEY',
     'ASSEMBLYAI_API_KEY',
@@ -68,6 +70,24 @@ describe('resolveAnalysisProvider — defaults por preferencia', () => {
         clearEnv();
         process.env.OPENAI_API_KEY = 'k';
         expect(resolveAnalysisProvider('analysis').id).toBe('openai-vision');
+    });
+
+    it('analysis/image → openrouter cuando OPEN_ROUTER_API_KEY está seteada (gana sobre gemini)', () => {
+        clearEnv();
+        process.env.OPEN_ROUTER_API_KEY = 'k';
+        process.env.GEMINI_API_KEY = 'k';
+        expect(resolveAnalysisProvider('analysis').id).toBe('openrouter');
+        expect(resolveAnalysisProvider('image').id).toBe('openrouter');
+    });
+
+    it('openrouter resuelve modelo por OPENROUTER_ANALYSIS_MODEL y ANALYSIS_MODEL_<P>', () => {
+        clearEnv();
+        process.env.OPEN_ROUTER_API_KEY = 'k';
+        expect(resolveAnalysisProvider('analysis').model).toBe('google/gemini-2.5-flash');
+        process.env.OPENROUTER_ANALYSIS_MODEL = 'deepseek/deepseek-chat-v3.1';
+        expect(resolveAnalysisProvider('analysis').model).toBe('deepseek/deepseek-chat-v3.1');
+        process.env.ANALYSIS_MODEL_ANALYSIS = 'openai/gpt-4o';
+        expect(resolveAnalysisProvider('analysis').model).toBe('openai/gpt-4o');
     });
 
     it('analysis prefiere gemini sobre openai-vision con ambas keys', () => {
