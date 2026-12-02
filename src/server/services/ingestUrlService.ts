@@ -34,6 +34,7 @@ import { transmissions } from '../db/schema/transmissions.js';
 import { transcriptSegments } from '../db/schema/live.js';
 import { detectStreamSource, isHttpUrl } from '../lib/streamSources.js';
 import { findBinary } from '../lib/binaries.js';
+import { ytdlpAuthArgs } from '../lib/ytdlpAuth.js';
 import { AppError } from '../lib/errors.js';
 import {
   startLiveTransmission,
@@ -133,6 +134,7 @@ async function downloadPlatformToTemp(
         '--max-filesize', '4G',
         '--no-playlist',
         '--no-part',
+        ...ytdlpAuthArgs(),
         '-o', outTemplate,
         url,
       ],

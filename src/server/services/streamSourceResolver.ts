@@ -28,6 +28,7 @@ import { execFile } from 'node:child_process';
 import fs from 'node:fs';
 import { findBinary } from '../lib/binaries.js';
 import { detectStreamSource } from '../lib/streamSources.js';
+import { ytdlpAuthArgs } from '../lib/ytdlpAuth.js';
 
 export interface ResolvedStream {
   /** URL directa que ffmpeg puede abrir (HLS/mp4/http). */
@@ -304,7 +305,7 @@ export async function resolveStreamUrl(
     // Intento 1: --get-url (devuelve la URL directa).
     try {
       const stdout = await runner(
-        [...YTDLP_ARGS_BASE, '--get-url', ...proxyArgs, url],
+        [...YTDLP_ARGS_BASE, ...ytdlpAuthArgs(), '--get-url', ...proxyArgs, url],
         timeoutMs,
       );
       const direct = stdout
@@ -330,7 +331,7 @@ export async function resolveStreamUrl(
     // Intento 2 (mismo proxy): --dump-json y se toma url/formats + metadatos.
     try {
       const stdout = await runner(
-        [...YTDLP_ARGS_BASE, '--dump-json', '--no-download', ...proxyArgs, url],
+        [...YTDLP_ARGS_BASE, ...ytdlpAuthArgs(), '--dump-json', '--no-download', ...proxyArgs, url],
         timeoutMs,
       );
       const info = JSON.parse(stdout) as YtDlpInfo;

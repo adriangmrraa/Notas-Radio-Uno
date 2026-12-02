@@ -29,6 +29,9 @@ services:
       # sin volumen se pierden en cada recreate y el detector de rostros
       # (upload de fotos de personas) queda en 503 FACE_DETECTOR_UNAVAILABLE.
       - web-cache:/app/.cache
+      # data/: cookies de yt-dlp (anti bot-check de YouTube datacenter),
+      # temporales de ingesta y otros archivos operativos persistentes.
+      - web-data:/app/data
     networks:
       - default
       - edge
@@ -48,3 +51,4 @@ volumes:
   web-uploads:
   web-output:
   web-cache:
+  web-data:

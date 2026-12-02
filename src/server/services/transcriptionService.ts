@@ -8,6 +8,7 @@ import { v4 as uuidv4 } from "uuid";
 import axios from "axios";
 import type { DiarizedTranscription, Utterance } from "../../shared/types.js";
 import { detectStreamSource, isExplicitStreamUrl } from "../lib/streamSources.js";
+import { ytdlpAuthShell } from "../lib/ytdlpAuth.js";
 import {
   resolveAnalysisModel,
   resolveAnalysisProvider,
@@ -197,6 +198,7 @@ function captureAudioSegment(url: string, durationSeconds: number = 120): Promis
           const ytdlpCmd = [
             `"${YTDLP}"`, `--js-runtimes`, `node`,
             `--extractor-args`, `"youtube:player_client=ios,mweb"`,
+            ytdlpAuthShell().trim(),
             `-f`, `"ba/b"`, `--no-part`,
             `--download-sections`, `"*0-${durationSeconds}"`,
             `-x`, `--audio-format`, `mp3`, `--audio-quality`, `4`,
@@ -220,6 +222,7 @@ function captureAudioSegment(url: string, durationSeconds: number = 120): Promis
       const ytdlpGeneric = [
         `"${YTDLP}"`,
         `--js-runtimes`, `node`,
+        ytdlpAuthShell().trim(),
         `-f`, `"ba/b"`,
         `--no-part`,
         `--download-sections`, `"*0-${durationSeconds}"`,

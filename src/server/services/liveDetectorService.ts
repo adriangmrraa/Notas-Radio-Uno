@@ -2,6 +2,7 @@ import { execSync } from 'child_process';
 import path from 'path';
 import fs from 'fs';
 import { detectStreamSource, isExplicitStreamUrl } from '../lib/streamSources.js';
+import { ytdlpAuthShell } from '../lib/ytdlpAuth.js';
 
 const TOOLS_DIR = process.env.TOOLS_DIR || path.join(process.env.HOME || process.env.USERPROFILE || '', 'tools');
 
@@ -98,7 +99,7 @@ async function detectYouTubeLive(channelUrl: string): Promise<LiveDetectionResul
     try {
         // yt-dlp --dump-json checks if the URL resolves to a live stream
         const output = execSync(
-            `"${YTDLP}" --dump-json --no-download --no-warnings "${liveCheckUrl}"`,
+            `"${YTDLP}" --dump-json --no-download --no-warnings${ytdlpAuthShell()} "${liveCheckUrl}"`,
             { timeout: 30000, encoding: 'utf-8', stdio: ['pipe', 'pipe', 'pipe'] }
         );
 
@@ -137,7 +138,7 @@ async function detectYouTubeLive(channelUrl: string): Promise<LiveDetectionResul
 async function detectTwitchLive(channelUrl: string): Promise<LiveDetectionResult> {
     try {
         const output = execSync(
-            `"${YTDLP}" --dump-json --no-download --no-warnings "${channelUrl}"`,
+            `"${YTDLP}" --dump-json --no-download --no-warnings${ytdlpAuthShell()} "${channelUrl}"`,
             { timeout: 20000, encoding: 'utf-8', stdio: ['pipe', 'pipe', 'pipe'] }
         );
 
@@ -160,7 +161,7 @@ async function detectTwitchLive(channelUrl: string): Promise<LiveDetectionResult
 async function detectGenericLive(url: string, platform: string): Promise<LiveDetectionResult> {
     try {
         const output = execSync(
-            `"${YTDLP}" --dump-json --no-download --no-warnings "${url}"`,
+            `"${YTDLP}" --dump-json --no-download --no-warnings${ytdlpAuthShell()} "${url}"`,
             { timeout: 20000, encoding: 'utf-8', stdio: ['pipe', 'pipe', 'pipe'] }
         );
 
