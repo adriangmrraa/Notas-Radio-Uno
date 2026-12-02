@@ -56,7 +56,12 @@ const REMOTION_DIR = path.join(PROJECT_ROOT, 'remotion');
 const REMOTION_PUBLIC = path.join(REMOTION_DIR, 'public');
 const outputDir = path.join(PROJECT_ROOT, 'output');
 
-const BROADCAST_TIMEOUT_MS = 1_800_000; // 30 min — clips de 1-2 min a 30fps
+// Clips de 1-2 min a 30fps en VPS de 2 cores tardan ~30-40min; default 60min.
+const BROADCAST_TIMEOUT_MS =
+  Number(process.env.BROADCAST_RENDER_TIMEOUT_MS) > 0
+    ? Number(process.env.BROADCAST_RENDER_TIMEOUT_MS)
+    : 3_600_000;
+const REMOTION_CONCURRENCY = process.env.REMOTION_CONCURRENCY || '2';
 const MIN_WORDS = 20;
 
 export type BroadcastStyle = 'dante' | 'pulse';
@@ -572,7 +577,7 @@ export async function renderBroadcastClip(
     : '';
 
   await execFn(
-    `cd "${remotionDir}" && npx remotion render ${compositionId} "${outputPath}"${browserFlag} --props='${propsJson.replace(/'/g, "'\\''")}'`,
+    `cd "${remotionDir}" && npx remotion render ${compositionId} "${outputPath}" --concurrency=${REMOTION_CONCURRENCY}${browserFlag} --props='${propsJson.replace(/'/g, "'\\''")}'`,
     { timeout: timeoutMs, maxBuffer: 32 * 1024 * 1024 },
   );
 

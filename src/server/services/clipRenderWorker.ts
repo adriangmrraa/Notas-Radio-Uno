@@ -166,7 +166,7 @@ export interface ClipRenderWorkerDeps {
   backoffMs?: (attempts: number) => number;
   /**
    * Edad máxima de un job 'running' antes de considerarlo huérfano.
-   * Default env RENDER_STALE_MS o 40min (> timeout del render más largo).
+   * Default env RENDER_STALE_MS o 75min (> BROADCAST_RENDER_TIMEOUT_MS 60min).
    */
   staleRunningMs?: number;
 }
@@ -322,11 +322,11 @@ export function createClipRenderWorker(
   const resolved = resolveDeps(deps);
   const { store, now } = resolved;
   const maxInFlight = deps.maxInFlight ?? envInt('RENDER_MAX_IN_FLIGHT', 2);
-  // Margen > timeout máximo de render (broadcast = 30min). Un job 'running'
+  // Margen > timeout máximo de render (broadcast = 60min). Un job 'running'
   // más viejo que esto está huérfano: el proceso que lo ejecutaba murió
   // (restart/deploy/OOM) y hay que devolverlo a la cola.
   const staleRunningMs =
-    deps.staleRunningMs ?? envInt('RENDER_STALE_MS', 40 * 60_000);
+    deps.staleRunningMs ?? envInt('RENDER_STALE_MS', 75 * 60_000);
   let inFlight = 0;
 
   async function dispatch(job: ClipRenderJob): Promise<void> {
