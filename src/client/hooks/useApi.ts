@@ -76,7 +76,7 @@ export function useApi() {
       if (!options.skipRedirect && !window.location.pathname.startsWith('/login')) {
         window.location.href = '/login';
       }
-      throw new ApiError('No autenticado', 401);
+      throw new ApiError(payload.error || 'No autenticado', 401);
     }
 
     if (!response.ok) {
