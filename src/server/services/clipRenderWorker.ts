@@ -164,6 +164,11 @@ export interface ClipRenderWorkerDeps {
   now?: () => Date;
   /** Backoff en ms según el nº de intento ya consumido. Default lineal 1min. */
   backoffMs?: (attempts: number) => number;
+  /**
+   * Edad máxima de un job 'running' antes de considerarlo huérfano.
+   * Default env RENDER_STALE_MS o 40min (> timeout del render más largo).
+   */
+  staleRunningMs?: number;
 }
 
 interface ResolvedWorkerDeps {
@@ -317,6 +322,11 @@ export function createClipRenderWorker(
   const resolved = resolveDeps(deps);
   const { store, now } = resolved;
   const maxInFlight = deps.maxInFlight ?? envInt('RENDER_MAX_IN_FLIGHT', 2);
+  // Margen > timeout máximo de render (broadcast = 30min). Un job 'running'
+  // más viejo que esto está huérfano: el proceso que lo ejecutaba murió
+  // (restart/deploy/OOM) y hay que devolverlo a la cola.
+  const staleRunningMs =
+    deps.staleRunningMs ?? envInt('RENDER_STALE_MS', 40 * 60_000);
   let inFlight = 0;
 
   async function dispatch(job: ClipRenderJob): Promise<void> {
@@ -499,6 +509,24 @@ export function createClipRenderWorker(
   return {
     async tick() {
       if (inFlight >= maxInFlight) return;
+      // Reap de jobs 'running' huérfanos (proceso muerto por restart/deploy).
+      // Fire-and-forget controlado: un fallo del reap no frena el claim.
+      if (store.reapStaleRunning) {
+        try {
+          const cutoff = new Date(now().getTime() - staleRunningMs);
+          const reaped = await store.reapStaleRunning(cutoff);
+          if (reaped > 0) {
+            console.warn(
+              `[ClipRenderWorker] ${reaped} job(s) running huérfanos devueltos a pending`,
+            );
+          }
+        } catch (err) {
+          console.error(
+            '[ClipRenderWorker] reapStaleRunning falló:',
+            errorMessage(err),
+          );
+        }
+      }
       const job = await store.claimNext(now());
       if (!job) return;
       inFlight++;

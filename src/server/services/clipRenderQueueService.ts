@@ -16,7 +16,7 @@
  * (posee la fila); las rutas externas — `getById`, `listByClip`, `retry`,
  * `cancel`, `listPending(tenantId)` — sí están acotadas por tenant.
  */
-import { and, asc, eq, inArray, lte, or, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, lt, lte, or, sql } from 'drizzle-orm';
 
 import { db, type Database } from '../db/index.js';
 import { clipRenderJobs } from '../db/schema/renderJobs.js';
@@ -137,6 +137,20 @@ export interface ClipRenderQueueStore {
    * claim — lectura solamente).
    */
   listPending(tenantId?: string): Promise<ClipRenderJob[]>;
+
+  /**
+   * Recupera jobs 'running' huérfanos: el proceso que los ejecutaba murió
+   * (restart/deploy/OOM) y nadie va a hacer markDone/markFailed. Los pasa a
+   * 'pending' con run_at=ahora — o a 'error' terminal si ya agotaron
+   * attempts. Devuelve cuántos recuperó. `cutoff` = startedAt más viejo que
+   * esto cuenta como huérfano (el caller elige un margen mayor que el
+   * timeout máximo de cualquier render).
+   *
+   * Misma excepción tenant_id que claimNext: es mantenimiento de la cola
+   * global — el worker no sabe de antemano qué tenant tiene jobs colgados.
+   * Opcional en el contrato: los memory stores de tests pueden omitirlo.
+   */
+  reapStaleRunning?(cutoff: Date): Promise<number>;
 }
 
 /** Reintentos del claim si otro worker gana la carrera por la candidata. */
@@ -277,6 +291,55 @@ export function createDrizzleClipRenderQueueStore(
         )
         .returning();
       return row ?? null;
+    },
+
+    async reapStaleRunning(cutoff) {
+      const stale = await executor
+        .select({
+          id: clipRenderJobs.id,
+          attempts: clipRenderJobs.attempts,
+          maxAttempts: clipRenderJobs.maxAttempts,
+        })
+        .from(clipRenderJobs)
+        .where(
+          and(
+            eq(clipRenderJobs.status, 'running'),
+            lt(clipRenderJobs.startedAt, cutoff),
+          ),
+        );
+      const now = new Date();
+      let reaped = 0;
+      for (const j of stale) {
+        const terminal = j.attempts >= j.maxAttempts;
+        await executor
+          .update(clipRenderJobs)
+          .set(
+            terminal
+              ? {
+                  status: 'error',
+                  lastError:
+                    'stale: el proceso murió antes de terminar (restart/deploy)',
+                  finishedAt: now,
+                }
+              : {
+                  status: 'pending',
+                  lastError:
+                    'stale: el proceso murió antes de terminar — reintentando',
+                  runAt: now,
+                  startedAt: null,
+                },
+          )
+          .where(
+            and(
+              eq(clipRenderJobs.id, j.id),
+              // Condición extra: si el job resucitó entre el SELECT y el
+              // UPDATE (markDone tardío), no lo pisamos.
+              eq(clipRenderJobs.status, 'running'),
+            ),
+          );
+        reaped++;
+      }
+      return reaped;
     },
 
     async getById(jobId, tenantId) {
