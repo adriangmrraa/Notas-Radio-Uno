@@ -60,7 +60,7 @@ export function AcceptInvite() {
   const roleLabel = preview?.role === 'viewer' ? 'lector (solo lectura)' : 'editor';
 
   return (
-    <div className="min-h-screen bg-void flex items-center justify-center px-4 relative overflow-hidden">
+    <div className="dark min-h-screen bg-void flex items-center justify-center px-4 relative overflow-hidden">
       <div className="glow-orb glow-orb-cyan w-[600px] h-[600px] -top-40 -right-60" />
       <div className="glow-orb glow-orb-purple w-[500px] h-[500px] -bottom-40 -left-60" style={{ animationDelay: '2s' }} />
 

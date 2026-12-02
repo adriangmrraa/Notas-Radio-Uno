@@ -35,6 +35,22 @@ import '@fontsource-variable/geist';
 import './index.css';
 import './App.css';
 
+// Theme init global: corre antes del primer render para TODAS las rutas.
+// Antes vivía en Layout (solo rutas autenticadas) y las páginas públicas
+// quedaban sin .dark → --ds-bg claro + texto blanco = contraste roto.
+if (typeof window !== 'undefined') {
+  try {
+    const stored = window.localStorage?.getItem('periodistapp-theme');
+    const dark = stored
+      ? stored === 'dark'
+      : window.matchMedia('(prefers-color-scheme: dark)').matches;
+    document.documentElement.classList.toggle('dark', dark);
+    document.documentElement.style.colorScheme = dark ? 'dark' : 'light';
+  } catch {
+    /* localStorage puede fallar en contextos restringidos */
+  }
+}
+
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
     <BrowserRouter>

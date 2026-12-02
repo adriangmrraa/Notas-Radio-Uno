@@ -32,7 +32,7 @@ export function Register() {
 
   if (successMessage) {
     return (
-      <div className="min-h-screen bg-void flex items-center justify-center px-4 relative overflow-hidden">
+      <div className="dark min-h-screen bg-void flex items-center justify-center px-4 relative overflow-hidden">
         <div className="glow-orb glow-orb-cyan w-[500px] h-[500px] top-1/4 left-1/3 opacity-[0.08]" />
         <div className="w-full max-w-md text-center relative z-10 animate-scale-in">
           <div className="glass-card-static p-10">
@@ -63,7 +63,7 @@ export function Register() {
   ] as const;
 
   return (
-    <div className="min-h-screen bg-void flex items-center justify-center px-4 relative overflow-hidden">
+    <div className="dark min-h-screen bg-void flex items-center justify-center px-4 relative overflow-hidden">
       {/* Background orbs */}
       <div className="glow-orb glow-orb-purple w-[600px] h-[600px] -top-40 -left-60" />
       <div className="glow-orb glow-orb-cyan w-[500px] h-[500px] -bottom-40 -right-60" style={{ animationDelay: '2s' }} />
