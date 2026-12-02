@@ -31,6 +31,12 @@ import {
     type VodIngestDeps,
 } from "../services/vodUploadService.js";
 import {
+    ingestFromUrl,
+    analyzeVodTransmission,
+    type IngestUrlInput,
+    type IngestUrlResult,
+} from "../services/ingestUrlService.js";
+import {
     startLiveTransmission,
     type StartLiveDeps,
 } from "../services/startLiveService.js";
@@ -119,6 +125,8 @@ export const transmissionsRouteDeps: {
     vodUpload: VodIngestDeps;
     startLive: StartLiveDeps;
     article: ArticleIngestDeps;
+    ingestUrl?: (input: IngestUrlInput) => Promise<IngestUrlResult>;
+    analyzeVod?: (tenantId: string, transmissionId: string) => Promise<void>;
 } = { vodUpload: {}, startLive: {}, article: {} };
 
 // ------------------------------------------------------------------
@@ -744,6 +752,18 @@ transmissionsRouter.post(
                 );
             }
 
+            // Pipeline de análisis en background: transcribe el VOD, genera
+            // segmentos/momentos/citas → alimenta clips e imágenes. Antes de
+            // PD-08 el bundle quedaba ingestado pero NUNCA se analizaba.
+            const analyze =
+                transmissionsRouteDeps.analyzeVod ?? analyzeVodTransmission;
+            void analyze(tenantId, result.transmission.id).catch((err) =>
+                console.error(
+                    "[Transmissions] análisis VOD falló:",
+                    err instanceof Error ? err.message : err,
+                ),
+            );
+
             res.status(201).json({ transmission: serializeTransmission(result.transmission) });
         } catch (error) {
             if (error instanceof AppError) {
@@ -759,6 +779,92 @@ transmissionsRouter.post(
             if (tempPath) {
                 await fs.promises.rm(tempPath, { force: true }).catch(() => {});
             }
+        }
+    },
+);
+
+// ------------------------------------------------------------------
+// POST /api/transmissions/ingest-url — "pegar link y procesar" (PD-08).
+//
+//   Body JSON: { url, programId?, name?, durationMinutes? }
+//
+// El servicio decide el camino:
+//   - plataforma con live al aire (youtube/twitch/kick) → start-live
+//   - video ya subido (YouTube/Twitch VOD, .mp4 directo) → yt-dlp/fetch +
+//     ingest VOD + análisis en background
+//   - stream genérico → start-live
+//
+// Responde 201 { mode: 'live'|'vod', transmission }. En modo 'vod' la
+// descarga puede tardar minutos (video largo) — la request espera; si el
+// cliente corta, el trabajo termina igual del lado del server.
+// ------------------------------------------------------------------
+transmissionsRouter.post(
+    "/ingest-url",
+    requireAuth,
+    requireActiveSubscription,
+    async (req: Request, res: Response) => {
+        try {
+            const tenantId = req.auth!.tenantId;
+            const body = (req.body ?? {}) as Record<string, unknown>;
+
+            if (typeof body.url !== "string" || body.url.trim() === "") {
+                res.status(400).json({ error: "url es obligatoria" });
+                return;
+            }
+
+            let programId: string | null = null;
+            if (body.programId !== undefined && body.programId !== null && body.programId !== "") {
+                if (typeof body.programId !== "string" || !UUID_RE.test(body.programId)) {
+                    res.status(400).json({ error: "programId inválido" });
+                    return;
+                }
+                programId = body.programId;
+            }
+
+            const name =
+                typeof body.name === "string" && body.name.trim() !== ""
+                    ? body.name.trim().slice(0, 255)
+                    : null;
+
+            let durationMinutes: number | null = null;
+            if (body.durationMinutes !== undefined && body.durationMinutes !== null && body.durationMinutes !== "") {
+                const n = Number(body.durationMinutes);
+                if (!Number.isInteger(n) || n < MIN_DURATION_MINUTES || n > MAX_DURATION_MINUTES) {
+                    res.status(400).json({
+                        error: `durationMinutes tiene que ser un entero entre ${MIN_DURATION_MINUTES} y ${MAX_DURATION_MINUTES}`,
+                    });
+                    return;
+                }
+                durationMinutes = n;
+            }
+
+            const run =
+                transmissionsRouteDeps.ingestUrl ??
+                ((input: IngestUrlInput) => ingestFromUrl(input));
+            const result = await run({
+                tenantId,
+                url: body.url.trim(),
+                programId,
+                name,
+                durationMinutes,
+            });
+
+            res.status(201).json({
+                mode: result.mode,
+                transmission: serializeTransmission(result.transmission),
+                ...(result.streamUrl ? { streamUrl: result.streamUrl } : {}),
+                ...(result.title ? { title: result.title } : {}),
+            });
+        } catch (error) {
+            if (error instanceof AppError) {
+                res.status(error.statusCode).json({
+                    error: error.message,
+                    ...(error.code ? { code: error.code } : {}),
+                });
+                return;
+            }
+            console.error("[Transmissions] Error en ingest-url:", error);
+            res.status(500).json({ error: "Error al procesar la URL" });
         }
     },
 );

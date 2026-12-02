@@ -67,6 +67,147 @@ interface RunListItem {
     createdAt: string;
 }
 
+// ─── Panel de ingesta: pegar link (live o video) / subir archivo ─────────────
+
+interface IngestPanelProps {
+    onLiveStarted: (transmissionId: string) => void;
+    onVodQueued: () => void;
+}
+
+function IngestPanel({ onLiveStarted, onVodQueued }: IngestPanelProps) {
+    const { fetchApi } = useApi();
+    const [url, setUrl] = useState('');
+    const [file, setFile] = useState<File | null>(null);
+    const [programId, setProgramId] = useState('');
+    const [name, setName] = useState('');
+    const [busy, setBusy] = useState(false);
+    const [error, setError] = useState('');
+    const [notice, setNotice] = useState('');
+    const fileRef = useRef<HTMLInputElement>(null);
+
+    const { data: programsData } = useAsyncData(
+        () => fetchApi<{ programs?: Array<{ id: string; name: string }> }>('/programs'),
+        [],
+    );
+    const programs = programsData?.programs ?? [];
+
+    const canSubmit = !busy && (url.trim() !== '' || file !== null);
+
+    const submit = async () => {
+        setError('');
+        setNotice('');
+        setBusy(true);
+        try {
+            if (file) {
+                const fd = new FormData();
+                fd.append('file', file);
+                if (programId) fd.append('programId', programId);
+                if (name.trim()) fd.append('name', name.trim());
+                const res = await fetchApi<{ transmission: { id: string } }>(
+                    '/transmissions/vod-upload',
+                    { method: 'POST', body: fd },
+                );
+                setNotice('Video recibido — el pipeline lo está procesando.');
+                setFile(null);
+                if (fileRef.current) fileRef.current.value = '';
+                onVodQueued();
+                void res;
+            } else {
+                const res = await fetchApi<{
+                    mode: 'live' | 'vod';
+                    transmission: { id: string };
+                }>('/transmissions/ingest-url', {
+                    method: 'POST',
+                    body: {
+                        url: url.trim(),
+                        ...(programId ? { programId } : {}),
+                        ...(name.trim() ? { name: name.trim() } : {}),
+                    },
+                });
+                if (res.mode === 'live') {
+                    onLiveStarted(res.transmission.id);
+                } else {
+                    setNotice('Video recibido — el pipeline lo está procesando.');
+                    onVodQueued();
+                }
+            }
+        } catch (err) {
+            setError(err instanceof Error ? err.message : 'No se pudo iniciar el procesamiento');
+        } finally {
+            setBusy(false);
+        }
+    };
+
+    return (
+        <div className="glass-card-static p-4 mb-6">
+            <p className="text-sm font-medium text-white/85 flex items-center gap-2 mb-1">
+                <Radio className="w-4 h-4 text-cyan-400" />
+                Iniciar procesamiento
+            </p>
+            <p className="text-[11px] text-white/40 mb-3">
+                Pegá el link de un live o de un video ya subido (YouTube, Twitch), o subí un archivo.
+            </p>
+            <div className="grid gap-2 sm:grid-cols-2">
+                <input
+                    type="url"
+                    value={url}
+                    onChange={(e) => setUrl(e.target.value)}
+                    placeholder="https://youtube.com/watch?v=… o link del live"
+                    className="input-premium sm:col-span-2"
+                    disabled={busy}
+                />
+                <input
+                    ref={fileRef}
+                    type="file"
+                    accept="video/*"
+                    onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+                    className="text-xs text-white/50 file:mr-3 file:rounded-lg file:border-0 file:bg-cyan-500/15 file:px-3 file:py-1.5 file:text-xs file:text-cyan-300"
+                    disabled={busy}
+                />
+                <select
+                    value={programId}
+                    onChange={(e) => setProgramId(e.target.value)}
+                    className="input-premium"
+                    disabled={busy}
+                >
+                    <option value="">Sin programa</option>
+                    {programs.map((p) => (
+                        <option key={p.id} value={p.id}>{p.name}</option>
+                    ))}
+                </select>
+                <input
+                    type="text"
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    placeholder="Nombre (opcional)"
+                    className="input-premium"
+                    disabled={busy}
+                />
+            </div>
+            {error && (
+                <p className="mt-2 text-xs text-red-400 flex items-center gap-1.5">
+                    <AlertTriangle className="w-3.5 h-3.5" /> {error}
+                </p>
+            )}
+            {notice && (
+                <p className="mt-2 text-xs text-emerald-400">{notice}</p>
+            )}
+            <button
+                onClick={() => void submit()}
+                disabled={!canSubmit}
+                className="btn-primary mt-3 px-5 py-2 text-sm flex items-center gap-2 disabled:opacity-50"
+            >
+                {busy ? (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                ) : (
+                    <Scissors className="w-4 h-4" />
+                )}
+                {busy ? 'Procesando…' : file ? 'Subir y procesar' : 'Procesar link'}
+            </button>
+        </div>
+    );
+}
+
 // ─── Selector de transmisión (/en-vivo sin id) ────────────────────────────────
 
 function TransmissionPicker() {
@@ -94,6 +235,10 @@ function TransmissionPicker() {
                     momentos detectados y clips en tiempo real.
                 </p>
             </div>
+            <IngestPanel
+                onLiveStarted={(id) => navigate(`/en-vivo/${id}`)}
+                onVodQueued={() => void reload()}
+            />
             {error ? (
                 <ErrorState error={error} onRetry={() => void reload()} />
             ) : items.length === 0 ? (

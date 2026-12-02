@@ -62,6 +62,7 @@ import { initNotificationService } from "./services/notificationService.js";
 import { initLiveAlertsService } from "./services/liveAlertsService.js";
 import { initTransmissionService } from "./services/transmissionService.js";
 import { initLiveAnalysisRunner } from "./services/liveAnalysisRunner.js";
+import { initIngestUrlRuntime } from "./services/ingestUrlService.js";
 import {
   chatIngestionService,
   initChatIngestionService,
@@ -288,6 +289,7 @@ initLiveAlertsService(io);
 initChatIngestionService(io);
 initTransmissionService(io);
 initLiveAnalysisRunner(io);
+initIngestUrlRuntime(io);
 
 // ---------------------------------------------------------------------------
 // PROCESS_ROLE (Épica J / PJ-04) — separación de roles de proceso.
