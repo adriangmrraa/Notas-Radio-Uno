@@ -27,7 +27,8 @@ import { v4 as uuidv4 } from 'uuid';
 import axios from 'axios';
 import { db } from '../db/index.js';
 import { clips } from '../db/schema/clips.js';
-import { eq, and, desc } from 'drizzle-orm';
+import { clipRenderJobs } from '../db/schema/renderJobs.js';
+import { eq, and, desc, inArray } from 'drizzle-orm';
 import type { ClipCandidate, Clip, Utterance, BrandingConfig } from '../../shared/types.js';
 
 const execAsync = promisify(exec);
@@ -298,8 +299,40 @@ export async function getClipsByTenant(
     db.select({ count: clips.id }).from(clips).where(whereConditions),
   ]);
 
+  // Jobs de render activos por clip (pending/running) — la UI los muestra
+  // como "renderizando" sin tener que consultar /clips/:id/jobs por tarjeta.
+  const clipIds = rows.map((r) => r.id);
+  const activeJobs = clipIds.length
+    ? await db
+        .select({
+          clipId: clipRenderJobs.clipId,
+          kind: clipRenderJobs.kind,
+          status: clipRenderJobs.status,
+        })
+        .from(clipRenderJobs)
+        .where(
+          and(
+            eq(clipRenderJobs.tenantId, tenantId),
+            inArray(clipRenderJobs.clipId, clipIds),
+            inArray(clipRenderJobs.status, ['pending', 'running']),
+          ),
+        )
+    : [];
+  const jobsByClip = new Map<string, { kind: string; status: string }[]>();
+  for (const j of activeJobs) {
+    if (!j.clipId) continue;
+    const list = jobsByClip.get(j.clipId) ?? [];
+    list.push({ kind: j.kind, status: j.status });
+    jobsByClip.set(j.clipId, list);
+  }
+
   return {
-    clips: rows.map(mapClip),
+    clips: rows.map((r) => {
+      const clip = mapClip(r);
+      const active = jobsByClip.get(r.id);
+      if (active?.length) clip.activeRender = active;
+      return clip;
+    }),
     total: countResult.length,
   };
 }

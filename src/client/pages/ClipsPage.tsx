@@ -41,7 +41,14 @@ interface Clip {
     startMs?: number;
     endMs?: number;
     speakerCount?: number;
+    motionVideo?: {
+      path?: string;
+      kind?: string;
+      style?: string;
+      format?: string;
+    } | null;
   } | null;
+  activeRender?: { kind: string; status: string }[];
   createdAt: string;
 }
 
@@ -95,6 +102,11 @@ interface PreviewModalProps {
 
 function PreviewModal({ clip, onClose, onApprove, onReject, approving, rejecting }: PreviewModalProps) {
   const videoRef = useRef<HTMLVideoElement>(null);
+  const hasMotion = Boolean(clip.metadata?.motionVideo?.path);
+  const [source, setSource] = useState<'original' | 'premium'>(hasMotion ? 'premium' : 'original');
+  const videoSrc = source === 'premium' && hasMotion
+    ? `/api/clips/${clip.id}/motion-video`
+    : `/api/clips/${clip.id}/video`;
 
   useEffect(() => {
     const handleKey = (e: KeyboardEvent) => {
@@ -131,6 +143,29 @@ function PreviewModal({ clip, onClose, onApprove, onReject, approving, rejecting
           <X className="w-4 h-4" />
         </button>
 
+        {/* Source toggle — original vs premium (broadcast) */}
+        {hasMotion && (
+          <div
+            className="flex items-center gap-1 p-1 rounded-xl w-full"
+            style={{ background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.08)' }}
+          >
+            {(['premium', 'original'] as const).map((s) => (
+              <button
+                key={s}
+                onClick={() => setSource(s)}
+                className="flex-1 py-1.5 rounded-lg text-xs font-semibold transition-all"
+                style={
+                  source === s
+                    ? { background: 'rgba(139,92,246,0.25)', color: '#c4b5fd' }
+                    : { color: 'rgba(255,255,255,0.4)' }
+                }
+              >
+                {s === 'premium' ? '★ Premium' : 'Original'}
+              </button>
+            ))}
+          </div>
+        )}
+
         {/* Video player — 9:16 aspect ratio */}
         <div
           className="relative w-full overflow-hidden rounded-xl"
@@ -139,7 +174,8 @@ function PreviewModal({ clip, onClose, onApprove, onReject, approving, rejecting
           {clip.videoPath ? (
             <video
               ref={videoRef}
-              src={`/api/clips/${clip.id}/video`}
+              key={videoSrc}
+              src={videoSrc}
               className="w-full h-full object-cover"
               controls
               autoPlay
@@ -264,6 +300,13 @@ function ClipCard({ clip, onPreview, onApprove, onReject, onDelete, loading }: C
               <Loader2 className="w-10 h-10 text-violet-400 animate-spin" />
               <span className="text-white/50 text-xs">Generando clip...</span>
             </>
+          ) : clip.activeRender?.length ? (
+            <>
+              <Loader2 className="w-10 h-10 text-sky-400 animate-spin" />
+              <span className="text-white/50 text-xs">
+                Renderizando{clip.activeRender.some(j => j.kind === 'motion') ? ' video premium' : ' clip'}…
+              </span>
+            </>
           ) : clip.videoPath ? (
             <>
               <div
@@ -293,6 +336,17 @@ function ClipCard({ clip, onPreview, onApprove, onReject, onDelete, loading }: C
         >
           {formatDuration(clip.duration)}
         </div>
+
+        {/* Premium badge — tiene motionVideo (broadcast) generado */}
+        {clip.metadata?.motionVideo?.path && (
+          <div
+            className="absolute top-2 right-2 flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-bold"
+            style={{ background: 'rgba(0,0,0,0.7)', color: '#fbbf24', backdropFilter: 'blur(4px)' }}
+          >
+            <Sparkles className="w-3 h-3" />
+            PREMIUM
+          </div>
+        )}
 
         {/* Status badge */}
         <div
@@ -388,6 +442,17 @@ export function ClipsPage() {
   );
   const clips = data?.clips ?? [];
   const total = data?.total ?? 0;
+
+  // Polling mientras haya renders activos (cut/reframe/subtitles/motion) —
+  // el clip pasa a "Listo"/badge PREMIUM solo cuando el worker termina.
+  const hasActiveRender = clips.some(
+    (c) => c.status === 'generating' || (c.activeRender?.length ?? 0) > 0,
+  );
+  useEffect(() => {
+    if (!hasActiveRender) return;
+    const t = setInterval(() => void reload(), 5000);
+    return () => clearInterval(t);
+  }, [hasActiveRender, reload]);
 
   const handleApprove = async (id: string) => {
     setActionLoading(id);

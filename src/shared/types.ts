@@ -457,6 +457,8 @@ export interface Clip {
   duration: number;
   status: 'generating' | 'ready' | 'pending_review' | 'published' | 'error';
   metadata: Record<string, unknown> | null;
+  /** Jobs de clip_render_jobs activos (pending/running) — solo en listados. */
+  activeRender?: { kind: string; status: string }[];
   createdAt: string;
 }
 
