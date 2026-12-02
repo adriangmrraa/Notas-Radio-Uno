@@ -19,3 +19,5 @@ next-env.d.ts
 !remotion/public/sfx/*.mp3
 remotion/public/runtime/
 remotion/smoke-props.json
+
+.worktrees/
