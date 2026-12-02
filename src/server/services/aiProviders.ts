@@ -36,7 +36,7 @@ export const PROVIDERS: Record<AIProvider, ProviderConfig> = {
     name: 'Google Gemini',
     apiKeyEnvVar: 'GEMINI_API_KEY',
     baseURL: 'https://generativelanguage.googleapis.com/v1beta',
-    model: 'gemini-2.0-flash',
+    model: 'gemini-3.8-flash',
     limiter: limiters.gemini,
     supportsStreaming: true,
     supportsJSON: true,
@@ -45,7 +45,7 @@ export const PROVIDERS: Record<AIProvider, ProviderConfig> = {
     name: 'OpenAI',
     apiKeyEnvVar: 'OPENAI_API_KEY',
     baseURL: 'https://api.openai.com/v1',
-    model: 'gpt-4o-mini',
+    model: 'gpt-6.1-terra',
     limiter: limiters.deepseek, // Reuse deepseek limiter as fallback
     supportsStreaming: true,
     supportsJSON: true,
@@ -54,7 +54,7 @@ export const PROVIDERS: Record<AIProvider, ProviderConfig> = {
     name: 'OpenRouter',
     apiKeyEnvVar: 'OPEN_ROUTER_API_KEY',
     baseURL: 'https://openrouter.ai/api/v1',
-    model: 'openai/gpt-4o-mini',
+    model: 'deepseek/deepseek-v4.1-flash',
     limiter: limiters.deepseek, // Reuse deepseek limiter as fallback
     supportsStreaming: true,
     supportsJSON: true,

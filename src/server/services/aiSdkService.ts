@@ -67,13 +67,13 @@ function getModelForProvider(provider: AIProvider): string {
     case 'deepseek':
       return 'deepseek-chat';
     case 'google':
-      return 'gemini-2.0-flash';
+      return 'gemini-3.8-flash';
     case 'openai':
-      return 'gpt-4o-mini';
+      return 'gpt-6.1-terra';
     case 'openrouter':
       // OPENROUTER_MODEL switchea el modelo del gateway sin tocar código
-      // (ej. 'deepseek/deepseek-chat-v3.1', 'google/gemini-2.5-flash').
-      return process.env.OPENROUTER_MODEL || 'openai/gpt-4o-mini';
+      // (ej. 'deepseek/deepseek-v4.1-flash', 'google/gemini-3.5-flash-lite').
+      return process.env.OPENROUTER_MODEL || 'deepseek/deepseek-v4.1-flash';
     default:
       return 'deepseek-chat';
   }

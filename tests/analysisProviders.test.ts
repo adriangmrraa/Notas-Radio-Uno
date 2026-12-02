@@ -83,7 +83,7 @@ describe('resolveAnalysisProvider — defaults por preferencia', () => {
     it('openrouter resuelve modelo por OPENROUTER_ANALYSIS_MODEL y ANALYSIS_MODEL_<P>', () => {
         clearEnv();
         process.env.OPEN_ROUTER_API_KEY = 'k';
-        expect(resolveAnalysisProvider('analysis').model).toBe('google/gemini-2.5-flash');
+        expect(resolveAnalysisProvider('analysis').model).toBe('google/gemini-3.5-flash-lite');
         process.env.OPENROUTER_ANALYSIS_MODEL = 'deepseek/deepseek-chat-v3.1';
         expect(resolveAnalysisProvider('analysis').model).toBe('deepseek/deepseek-chat-v3.1');
         process.env.ANALYSIS_MODEL_ANALYSIS = 'openai/gpt-4o';
@@ -161,7 +161,7 @@ describe('modelo efectivo', () => {
     it('default del proveedor sin overrides', () => {
         clearEnv();
         process.env.GEMINI_API_KEY = 'k';
-        expect(resolveAnalysisProvider('analysis').model).toBe('gemini-3.0-flash');
+        expect(resolveAnalysisProvider('analysis').model).toBe('gemini-3.8-flash');
     });
 
     it('modelEnvKey del proveedor gana sobre default', () => {

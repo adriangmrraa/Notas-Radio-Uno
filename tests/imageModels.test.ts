@@ -182,7 +182,7 @@ describe('registry final (F3.2)', () => {
             'gpt-image',
         ]);
         expect(def('gpt-image').envKeys).toEqual(['OPENAI_API_KEY']);
-        expect(def('gpt-image').defaultModel).toBe('gpt-image-1');
+        expect(def('gpt-image').defaultModel).toBe('gpt-image-2.5-flare');
     });
 
     it('ideogram/flux/recraft quedaron PLANNED y no resuelven', () => {
@@ -479,7 +479,7 @@ describe('generateImage', () => {
         expect(calls).toHaveLength(1);
         // apiKey y model resueltos del def + env.
         expect(calls[0].args.apiKey).toBe('g');
-        expect(calls[0].args.model).toBe('gemini-3.1-flash-image-preview');
+        expect(calls[0].args.model).toBe('gemini-3.1-flash-image');
     });
 
     it('requested model gana sobre tenant default y registry', async () => {

@@ -98,17 +98,17 @@ const GEMINI: AnalysisProviderDef = {
   label: 'Google Gemini (multimodal)',
   processes: ['analysis', 'image'],
   envKeys: ['GEMINI_API_KEY'],
-  defaultModel: 'gemini-3.0-flash',
+  defaultModel: 'gemini-3.8-flash',
   modelEnvKey: 'GEMINI_ANALYSIS_MODEL',
   supports: { videoInput: true, imageInput: true },
 };
 
 const OPENAI_VISION: AnalysisProviderDef = {
   id: 'openai-vision',
-  label: 'OpenAI GPT-4o (visión)',
+  label: 'OpenAI GPT-6.1 Terra (visión)',
   processes: ['analysis', 'image'],
   envKeys: ['OPENAI_API_KEY'],
-  defaultModel: 'gpt-4o',
+  defaultModel: 'gpt-6.1-terra',
   modelEnvKey: 'OPENAI_ANALYSIS_MODEL',
   supports: { imageInput: true },
 };
@@ -118,7 +118,7 @@ const OPENROUTER: AnalysisProviderDef = {
   label: 'OpenRouter (gateway multi-modelo)',
   processes: ['analysis', 'image'],
   envKeys: ['OPEN_ROUTER_API_KEY'],
-  defaultModel: 'google/gemini-2.5-flash',
+  defaultModel: 'google/gemini-3.5-flash-lite',
   modelEnvKey: 'OPENROUTER_ANALYSIS_MODEL',
   supports: { imageInput: true },
 };
@@ -128,17 +128,17 @@ const ASSEMBLYAI: AnalysisProviderDef = {
   label: 'AssemblyAI (transcripción + diarización)',
   processes: ['transcription'],
   envKeys: ['ASSEMBLYAI_API_KEY'],
-  defaultModel: 'universal-3-pro',
+  defaultModel: 'universal-3-5-pro',
   modelEnvKey: 'ASSEMBLYAI_SPEECH_MODEL',
   supports: { diarization: true },
 };
 
 const WHISPER: AnalysisProviderDef = {
   id: 'whisper',
-  label: 'OpenAI Whisper (transcripción sin diarización)',
+  label: 'OpenAI gpt-transcribe (transcripción sin diarización)',
   processes: ['transcription'],
   envKeys: ['OPENAI_API_KEY'],
-  defaultModel: 'whisper-1',
+  defaultModel: 'gpt-transcribe',
   modelEnvKey: 'WHISPER_MODEL',
   supports: {},
 };

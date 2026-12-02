@@ -50,7 +50,7 @@ export function Layout() {
   const [isDark, setIsDark] = useState(true);
 
   useEffect(() => {
-    const storedTheme = window.localStorage.getItem('periodistapp-theme');
+    const storedTheme = window.localStorage?.getItem('periodistapp-theme');
     const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
     const nextIsDark = storedTheme ? storedTheme === 'dark' : prefersDark;
 
@@ -76,7 +76,7 @@ export function Layout() {
   const toggleTheme = () => {
     const nextIsDark = !isDark;
     setIsDark(nextIsDark);
-    window.localStorage.setItem('periodistapp-theme', nextIsDark ? 'dark' : 'light');
+    window.localStorage?.setItem('periodistapp-theme', nextIsDark ? 'dark' : 'light');
     document.documentElement.classList.toggle('dark', nextIsDark);
     document.documentElement.style.colorScheme = nextIsDark ? 'dark' : 'light';
   };

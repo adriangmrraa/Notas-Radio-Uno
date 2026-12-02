@@ -37,7 +37,7 @@ async function callOpenRouter({
   const apiKey = process.env.OPEN_ROUTER_API_KEY;
   if (!apiKey) return null;
 
-  const model = process.env.OPENROUTER_MODEL || "openai/gpt-4o-mini";
+  const model = process.env.OPENROUTER_MODEL || "deepseek/deepseek-v4.1-flash";
   const messages: Array<{ role: string; content: string }> = [];
   if (systemPrompt) messages.push({ role: "system", content: systemPrompt });
   messages.push({ role: "user", content: userPrompt });
@@ -152,7 +152,7 @@ async function callGemini({
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) return null;
 
-  const model = "gemini-2.5-flash";
+  const model = "gemini-3.8-flash";
   const url = `${GEMINI_API}/${model}:generateContent?key=${apiKey}`;
 
   const body: GeminiRequestBody = {

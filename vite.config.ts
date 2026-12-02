@@ -1,10 +1,11 @@
-import { defineConfig } from "vitest/config";
+import { defineConfig, configDefaults } from "vitest/config";
 import react from "@vitejs/plugin-react";
 import path from "path";
 
 export default defineConfig({
   plugins: [react()],
   test: {
+    exclude: [...configDefaults.exclude, "**/.worktrees/**"],
     environmentOptions: {
       jsdom: {
         url: "http://localhost:3000",
