@@ -1,0 +1,1017 @@
+npm notice run periodistapp@1.0.0 npx
+npm notice run vitest run --maxWorkers=1 --minWorkers=1
+
+[1m[46m RUN [49m[22m [36mv3.2.4 [39m[90mC:/Users/Asus/orca/workspaces/periodistapp/pc02-integ-20261201[39m
+
+(node:55420) [DEP0205] DeprecationWarning: `module.register()` is deprecated. Use `module.registerHooks()` instead.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+(node:32036) ExperimentalWarning: localStorage is not available because --localstorage-file was not provided.
+(Use `node --trace-warnings ...` to show where the warning was created)
+ [31m❯[39m tests/layout-drawer.test.tsx [2m([22m[2m7 tests[22m[2m | [22m[31m7 failed[39m[2m)[22m[33m 571[2mms[22m[39m
+[31m   [31m×[31m Layout — drawer de navegación (<lg)[2m > [22mel sidebar arranca cerrado (fuera de pantalla)[39m[32m 213[2mms[22m[39m
+[31m     → Cannot read properties of undefined (reading 'getItem')[39m
+[31m   [31m×[31m Layout — drawer de navegación (<lg)[2m > [22mel breakpoint del drawer es lg: el sidebar vuelve al flujo en lg, no en md[39m[32m 68[2mms[22m[39m
+[31m     → Cannot read properties of undefined (reading 'getItem')[39m
+[31m   [31m×[31m Layout — drawer de navegación (<lg)[2m > [22mhamburger abre el drawer y muestra el backdrop[39m[32m 82[2mms[22m[39m
+[31m     → Cannot read properties of undefined (reading 'getItem')[39m
+[31m   [31m×[31m Layout — drawer de navegación (<lg)[2m > [22mclick en el backdrop cierra el drawer[39m[32m 45[2mms[22m[39m
+[31m     → Cannot read properties of undefined (reading 'getItem')[39m
+[31m   [31m×[31m Layout — drawer de navegación (<lg)[2m > [22mEscape cierra el drawer[39m[32m 48[2mms[22m[39m
+[31m     → Cannot read properties of undefined (reading 'getItem')[39m
+[31m   [31m×[31m Layout — drawer de navegación (<lg)[2m > [22mel botón de cierre interno cierra el drawer y tiene target ≥44px[39m[32m 42[2mms[22m[39m
+[31m     → Cannot read properties of undefined (reading 'getItem')[39m
+[31m   [31m×[31m Layout — drawer de navegación (<lg)[2m > [22mel hamburger mide ≥44px (w-11 h-11)[39m[32m 71[2mms[22m[39m
+[31m     → Cannot read properties of undefined (reading 'getItem')[39m
+ [32m✓[39m tests/pages-states.test.tsx [2m([22m[2m6 tests[22m[2m)[22m[33m 802[2mms[22m[39m
+   [33m[2m✓[22m[39m AssetsInboxPage[2m > [22mlista vacía ⇒ EmptyState con acción "Ir a En vivo" [33m 369[2mms[22m[39m
+ [32m✓[39m tests/useAsyncData.test.tsx [2m([22m[2m7 tests[22m[2m)[22m[33m 612[2mms[22m[39m
+ [32m✓[39m tests/feedback-states.test.tsx [2m([22m[2m16 tests[22m[2m)[22m[33m 569[2mms[22m[39m
+ [32m✓[39m tests/responsive-table.test.tsx [2m([22m[2m4 tests[22m[2m)[22m[32m 178[2mms[22m[39m
+ [32m✓[39m tests/clipSubtitles.test.ts [2m([22m[2m36 tests[22m[2m)[22m[32m 232[2mms[22m[39m
+[90mstderr[2m | tests/noteFactory.test.ts[2m > [22m[2mgenerateNote[2m > [22m[2mflujo completo: generate fake → publicación pipeline pending_review con citas jsonb
+[22m[39m[AgentHook] store falló en post_note (tenant tenant-a): Failed query: select "id", "tenant_id", "name", "description", "system_prompt", "position", "after_step", "is_enabled", "ai_provider", "temperature", "max_tokens", "tools", "template_id", "created_at", "updated_at" from "custom_agents" where ("custom_agents"."tenant_id" = $1 and "custom_agents"."is_enabled" = $2 and "custom_agents"."after_step" in ($3, $4, $5)) order by "custom_agents"."position" asc, "custom_agents"."created_at" asc
+params: tenant-a,true,post_note,generate_news,generate_title
+
+[90mstderr[2m | tests/noteFactory.test.ts[2m > [22m[2mgenerateNote[2m > [22m[2mflash: las citas no van al prompt ni a publication.quotes (no fueron "usadas")
+[22m[39m[AgentHook] store falló en post_note (tenant tenant-a): Failed query: select "id", "tenant_id", "name", "description", "system_prompt", "position", "after_step", "is_enabled", "ai_provider", "temperature", "max_tokens", "tools", "template_id", "created_at", "updated_at" from "custom_agents" where ("custom_agents"."tenant_id" = $1 and "custom_agents"."is_enabled" = $2 and "custom_agents"."after_step" in ($3, $4, $5)) order by "custom_agents"."position" asc, "custom_agents"."created_at" asc
+params: tenant-a,true,post_note,generate_news,generate_title
+
+[90mstderr[2m | tests/noteFactory.test.ts[2m > [22m[2mgenerateNote[2m > [22m[2mcon tone/structure legacy el prompt las lleva como guías adicionales
+[22m[39m[AgentHook] store falló en post_note (tenant tenant-a): Failed query: select "id", "tenant_id", "name", "description", "system_prompt", "position", "after_step", "is_enabled", "ai_provider", "temperature", "max_tokens", "tools", "template_id", "created_at", "updated_at" from "custom_agents" where ("custom_agents"."tenant_id" = $1 and "custom_agents"."is_enabled" = $2 and "custom_agents"."after_step" in ($3, $4, $5)) order by "custom_agents"."position" asc, "custom_agents"."created_at" asc
+params: tenant-a,true,post_note,generate_news,generate_title
+
+[90mstderr[2m | tests/noteFactory.test.ts[2m > [22m[2mgenerateNote[2m > [22m[2mtransmisión article (F2.1) genera nota → pending_review con citas + slot contentVariants
+[22m[39m[AgentHook] store falló en post_note (tenant tenant-a): Failed query: select "id", "tenant_id", "name", "description", "system_prompt", "position", "after_step", "is_enabled", "ai_provider", "temperature", "max_tokens", "tools", "template_id", "created_at", "updated_at" from "custom_agents" where ("custom_agents"."tenant_id" = $1 and "custom_agents"."is_enabled" = $2 and "custom_agents"."after_step" in ($3, $4, $5)) order by "custom_agents"."position" asc, "custom_agents"."created_at" asc
+params: tenant-a,true,post_note,generate_news,generate_title
+
+[90mstderr[2m | tests/noteFactory.test.ts[2m > [22m[2mgenerateNote — multiplicador de variantes (F2.4)[2m > [22m[2mcorre post-insert con título+nota persistida y escribe contentVariants
+[22m[39m[AgentHook] store falló en post_note (tenant tenant-a): Failed query: select "id", "tenant_id", "name", "description", "system_prompt", "position", "after_step", "is_enabled", "ai_provider", "temperature", "max_tokens", "tools", "template_id", "created_at", "updated_at" from "custom_agents" where ("custom_agents"."tenant_id" = $1 and "custom_agents"."is_enabled" = $2 and "custom_agents"."after_step" in ($3, $4, $5)) order by "custom_agents"."position" asc, "custom_agents"."created_at" asc
+params: tenant-a,true,post_note,generate_news,generate_title
+
+[90mstderr[2m | tests/noteFactory.test.ts[2m > [22m[2mgenerateNote — multiplicador de variantes (F2.4)[2m > [22m[2mel contexto editorial viaja al multiplicador (activeFormats filtra ahí)
+[22m[39m[AgentHook] store falló en post_note (tenant tenant-a): Failed query: select "id", "tenant_id", "name", "description", "system_prompt", "position", "after_step", "is_enabled", "ai_provider", "temperature", "max_tokens", "tools", "template_id", "created_at", "updated_at" from "custom_agents" where ("custom_agents"."tenant_id" = $1 and "custom_agents"."is_enabled" = $2 and "custom_agents"."after_step" in ($3, $4, $5)) order by "custom_agents"."position" asc, "custom_agents"."created_at" asc
+params: tenant-a,true,post_note,generate_news,generate_title
+
+[90mstderr[2m | tests/noteFactory.test.ts[2m > [22m[2mgenerateNote — multiplicador de variantes (F2.4)[2m > [22m[2mtone explícito del caller gana sobre editorial.tone
+[22m[39m[AgentHook] store falló en post_note (tenant tenant-a): Failed query: select "id", "tenant_id", "name", "description", "system_prompt", "position", "after_step", "is_enabled", "ai_provider", "temperature", "max_tokens", "tools", "template_id", "created_at", "updated_at" from "custom_agents" where ("custom_agents"."tenant_id" = $1 and "custom_agents"."is_enabled" = $2 and "custom_agents"."after_step" in ($3, $4, $5)) order by "custom_agents"."position" asc, "custom_agents"."created_at" asc
+params: tenant-a,true,post_note,generate_news,generate_title
+
+[90mstderr[2m | tests/noteFactory.test.ts[2m > [22m[2mgenerateNote — multiplicador de variantes (F2.4)[2m > [22m[2mfallo de la IA → nota íntegra, variants null y variantsError con el motivo
+[22m[39m[AgentHook] store falló en post_note (tenant tenant-a): Failed query: select "id", "tenant_id", "name", "description", "system_prompt", "position", "after_step", "is_enabled", "ai_provider", "temperature", "max_tokens", "tools", "template_id", "created_at", "updated_at" from "custom_agents" where ("custom_agents"."tenant_id" = $1 and "custom_agents"."is_enabled" = $2 and "custom_agents"."after_step" in ($3, $4, $5)) order by "custom_agents"."position" asc, "custom_agents"."created_at" asc
+params: tenant-a,true,post_note,generate_news,generate_title
+
+[90mstderr[2m | tests/noteFactory.test.ts[2m > [22m[2mgenerateNote — multiplicador de variantes (F2.4)[2m > [22m[2mfallo de la IA → nota íntegra, variants null y variantsError con el motivo
+[22m[39m[NoteFactory] Multiplicador de variantes falló para pub-8 (la nota quedó íntegra): no_provider_configured
+
+[90mstderr[2m | tests/noteFactory.test.ts[2m > [22m[2mgenerateNote — multiplicador de variantes (F2.4)[2m > [22m[2mwithVariants:false → el multiplicador no corre
+[22m[39m[AgentHook] store falló en post_note (tenant tenant-a): Failed query: select "id", "tenant_id", "name", "description", "system_prompt", "position", "after_step", "is_enabled", "ai_provider", "temperature", "max_tokens", "tools", "template_id", "created_at", "updated_at" from "custom_agents" where ("custom_agents"."tenant_id" = $1 and "custom_agents"."is_enabled" = $2 and "custom_agents"."after_step" in ($3, $4, $5)) order by "custom_agents"."position" asc, "custom_agents"."created_at" asc
+params: tenant-a,true,post_note,generate_news,generate_title
+
+[90mstderr[2m | tests/noteFactory.test.ts[2m > [22m[2mPOST /api/transmissions/:id/notes[2m > [22m[2m201: genera la nota y devuelve {publication} con quotes atribuidas
+[22m[39m[AgentHook] store falló en post_note (tenant tenant-a): Failed query: select "id", "tenant_id", "name", "description", "system_prompt", "position", "after_step", "is_enabled", "ai_provider", "temperature", "max_tokens", "tools", "template_id", "created_at", "updated_at" from "custom_agents" where ("custom_agents"."tenant_id" = $1 and "custom_agents"."is_enabled" = $2 and "custom_agents"."after_step" in ($3, $4, $5)) order by "custom_agents"."position" asc, "custom_agents"."created_at" asc
+params: tenant-a,true,post_note,generate_news,generate_title
+
+[90mstderr[2m | tests/noteFactory.test.ts[2m > [22m[2mPOST /api/transmissions/:id/notes[2m > [22m[2m201 con tone/structure legacy: el prompt las lleva al modelo
+[22m[39m[AgentHook] store falló en post_note (tenant tenant-a): Failed query: select "id", "tenant_id", "name", "description", "system_prompt", "position", "after_step", "is_enabled", "ai_provider", "temperature", "max_tokens", "tools", "template_id", "created_at", "updated_at" from "custom_agents" where ("custom_agents"."tenant_id" = $1 and "custom_agents"."is_enabled" = $2 and "custom_agents"."after_step" in ($3, $4, $5)) order by "custom_agents"."position" asc, "custom_agents"."created_at" asc
+params: tenant-a,true,post_note,generate_news,generate_title
+
+[90mstderr[2m | tests/noteFactory.test.ts[2m > [22m[2mPOST /api/transmissions/:id/notes[2m > [22m[2mF2.4 — por defecto el multiplicador corre y persiste contentVariants
+[22m[39m[AgentHook] store falló en post_note (tenant tenant-a): Failed query: select "id", "tenant_id", "name", "description", "system_prompt", "position", "after_step", "is_enabled", "ai_provider", "temperature", "max_tokens", "tools", "template_id", "created_at", "updated_at" from "custom_agents" where ("custom_agents"."tenant_id" = $1 and "custom_agents"."is_enabled" = $2 and "custom_agents"."after_step" in ($3, $4, $5)) order by "custom_agents"."position" asc, "custom_agents"."created_at" asc
+params: tenant-a,true,post_note,generate_news,generate_title
+
+[90mstderr[2m | tests/noteFactory.test.ts[2m > [22m[2mPOST /api/transmissions/:id/notes[2m > [22m[2mF2.4 — variants:false no corre el multiplicador
+[22m[39m[AgentHook] store falló en post_note (tenant tenant-a): Failed query: select "id", "tenant_id", "name", "description", "system_prompt", "position", "after_step", "is_enabled", "ai_provider", "temperature", "max_tokens", "tools", "template_id", "created_at", "updated_at" from "custom_agents" where ("custom_agents"."tenant_id" = $1 and "custom_agents"."is_enabled" = $2 and "custom_agents"."after_step" in ($3, $4, $5)) order by "custom_agents"."position" asc, "custom_agents"."created_at" asc
+params: tenant-a,true,post_note,generate_news,generate_title
+
+[90mstderr[2m | tests/noteFactory.test.ts[2m > [22m[2mPOST /api/transmissions/:id/notes[2m > [22m[2mF2.4 — fallo del multiplicador → 201 igual con variantsError (la nota queda)
+[22m[39m[AgentHook] store falló en post_note (tenant tenant-a): Failed query: select "id", "tenant_id", "name", "description", "system_prompt", "position", "after_step", "is_enabled", "ai_provider", "temperature", "max_tokens", "tools", "template_id", "created_at", "updated_at" from "custom_agents" where ("custom_agents"."tenant_id" = $1 and "custom_agents"."is_enabled" = $2 and "custom_agents"."after_step" in ($3, $4, $5)) order by "custom_agents"."position" asc, "custom_agents"."created_at" asc
+params: tenant-a,true,post_note,generate_news,generate_title
+
+[90mstderr[2m | tests/noteFactory.test.ts[2m > [22m[2mPOST /api/transmissions/:id/notes[2m > [22m[2mF2.4 — fallo del multiplicador → 201 igual con variantsError (la nota queda)
+[22m[39m[NoteFactory] Multiplicador de variantes falló para pub-14 (la nota quedó íntegra): no_provider_configured
+
+ [32m✓[39m tests/noteFactory.test.ts [2m([22m[2m45 tests[22m[2m)[22m[33m 1045[2mms[22m[39m
+   [33m[2m✓[22m[39m generateNote[2m > [22mflujo completo: generate fake → publicación pipeline pending_review con citas jsonb [33m 719[2mms[22m[39m
+[90mstderr[2m | tests/streamRecorderService.test.ts[2m > [22m[2mstartRecording — loop de captura[2m > [22m[2mstream caído → re-resuelve y sigue grabando en el MISMO recordingId
+[22m[39m[WARN] 2026-12-01T22:39:48.838Z [recorder] ffmpeg cayó (intento 1/2); re-resolviendo en 4000 ms… tenantId=00000000-0000-4000-8000-00000000000a transmissionId=00000000-0000-4000-8000-0000000000e1 recordingId=mem-rec-2 attempt=1 maxRetries=2
+
+[90mstderr[2m | tests/streamRecorderService.test.ts[2m > [22m[2mstartRecording — loop de captura[2m > [22m[2mffmpeg en error terminal → status error en recording y transmisión
+[22m[39m[ERROR] 2026-12-01T22:39:49.054Z [recorder] reintentos agotados — grabación terminada con error tenantId=00000000-0000-4000-8000-00000000000a transmissionId=00000000-0000-4000-8000-0000000000e1 recordingId=mem-rec-4 attempt=0 maxRetries=0 lastError=ffmpeg salió con código 1: Server returned 404
+
+[90mstderr[2m | tests/streamRecorderService.test.ts[2m > [22m[2mstartRecording — loop de captura[2m > [22m[2mingesta de chat en vivo (F1.1)[2m > [22m[2mun lifecycle de chat que lanza NO rompe la captura
+[22m[39m[ERROR] 2026-12-01T22:39:49.120Z [recorder] chat ingestion start falló tenantId=00000000-0000-4000-8000-00000000000a transmissionId=00000000-0000-4000-8000-0000000000e1 recordingId=mem-rec-6 err={ name: 'Error', message: 'chat explotó', stack: 'Error: chat explotó\n    at Object.startForTransmission (C:\\Users\\Asus\\orca\\workspaces\\periodistapp\\pc02-integ-20261201\\tests\\streamRecorderService.test.ts:532:35)\n    at startRecording (C:\\Users\\Asus\\orca\\workspaces\\periodistapp\\pc02-integ-20261201\\src\\server\\services\\streamRecorderService.ts:753:23)\n    at C:\\Users\\Asus\\orca\\workspaces\\periodistapp\\pc02-integ-20261201\\tests\\streamRecorderService.test.ts:522:28\n    at file:///C:/Users/Asus/orca/workspaces/periodistapp/pc02-integ-20261201/node_modules/@vitest/runner/dist/chunk-hooks.js:752:20' }
+
+[90mstderr[2m | tests/streamRecorderService.test.ts[2m > [22m[2mstartRecording — loop de captura[2m > [22m[2mingesta de chat en vivo (F1.1)[2m > [22m[2mun lifecycle de chat que lanza NO rompe la captura
+[22m[39m[ERROR] 2026-12-01T22:39:49.124Z [recorder] chat ingestion stop falló tenantId=00000000-0000-4000-8000-00000000000a transmissionId=00000000-0000-4000-8000-0000000000e1 recordingId=mem-rec-6 err={ name: 'Error', message: 'stop explotó', stack: 'Error: stop explotó\n    at Object.stopForTransmission (C:\\Users\\Asus\\orca\\workspaces\\periodistapp\\pc02-integ-20261201\\tests\\streamRecorderService.test.ts:534:67)\n    at finalize (C:\\Users\\Asus\\orca\\workspaces\\periodistapp\\pc02-integ-20261201\\src\\server\\services\\streamRecorderService.ts:1100:25)\n    at onFfmpegExit (C:\\Users\\Asus\\orca\\workspaces\\periodistapp\\pc02-integ-20261201\\src\\server\\services\\streamRecorderService.ts:1013:13)' }
+
+[90mstderr[2m | tests/streamRecorderService.test.ts[2m > [22m[2mstartRecording — loop de captura[2m > [22m[2mwatchdog de estancamiento (PI-04)[2m > [22m[2mffmpeg colgado sin output ni segmentos nuevos → lo mata y reintenta en el MISMO recordingId
+[22m[39m[WARN] 2026-12-01T22:39:49.230Z [recorder] ffmpeg estancado — matando el proceso para reintentar tenantId=00000000-0000-4000-8000-00000000000a transmissionId=00000000-0000-4000-8000-0000000000e1 recordingId=mem-rec-8 attempt=0 maxRetries=3 stallTimeoutMs=100
+
+[90mstderr[2m | tests/streamRecorderService.test.ts[2m > [22m[2mstartRecording — loop de captura[2m > [22m[2mwatchdog de estancamiento (PI-04)[2m > [22m[2mffmpeg colgado sin output ni segmentos nuevos → lo mata y reintenta en el MISMO recordingId
+[22m[39m[WARN] 2026-12-01T22:39:49.340Z [recorder] ffmpeg cayó (intento 1/3); re-resolviendo en 4000 ms… tenantId=00000000-0000-4000-8000-00000000000a transmissionId=00000000-0000-4000-8000-0000000000e1 recordingId=mem-rec-8 attempt=1 maxRetries=3
+
+[90mstderr[2m | tests/streamRecorderService.test.ts[2m > [22m[2mstartRecording — loop de captura[2m > [22m[2mwatchdog de estancamiento (PI-04)[2m > [22m[2moutput en stderr cuenta como progreso — no mata mientras el proceso habla
+[22m[39m[WARN] 2026-12-01T22:39:49.501Z [recorder] ffmpeg estancado — matando el proceso para reintentar tenantId=00000000-0000-4000-8000-00000000000a transmissionId=00000000-0000-4000-8000-0000000000e1 recordingId=mem-rec-9 attempt=0 maxRetries=3 stallTimeoutMs=120
+
+[90mstderr[2m | tests/streamRecorderService.test.ts[2m > [22m[2mstartRecording — loop de captura[2m > [22m[2mwatchdog de estancamiento (PI-04)[2m > [22m[2moutput en stderr cuenta como progreso — no mata mientras el proceso habla
+[22m[39m[WARN] 2026-12-01T22:39:49.551Z [recorder] ffmpeg cayó (intento 1/3); re-resolviendo en 4000 ms… tenantId=00000000-0000-4000-8000-00000000000a transmissionId=00000000-0000-4000-8000-0000000000e1 recordingId=mem-rec-9 attempt=1 maxRetries=3
+
+[90mstderr[2m | tests/streamRecorderService.test.ts[2m > [22m[2mstartRecording — loop de captura[2m > [22m[2mwatchdog de estancamiento (PI-04)[2m > [22m[2mstall con reintentos agotados → grabación error, segmento abierto cerrado, notify al tenant
+[22m[39m[WARN] 2026-12-01T22:39:49.696Z [recorder] ffmpeg estancado — matando el proceso para reintentar tenantId=00000000-0000-4000-8000-00000000000a transmissionId=00000000-0000-4000-8000-0000000000e1 recordingId=mem-rec-10 attempt=0 maxRetries=0 stallTimeoutMs=60
+
+[90mstderr[2m | tests/streamRecorderService.test.ts[2m > [22m[2mstartRecording — loop de captura[2m > [22m[2mwatchdog de estancamiento (PI-04)[2m > [22m[2mstall con reintentos agotados → grabación error, segmento abierto cerrado, notify al tenant
+[22m[39m[ERROR] 2026-12-01T22:39:49.742Z [recorder] reintentos agotados — grabación terminada con error tenantId=00000000-0000-4000-8000-00000000000a transmissionId=00000000-0000-4000-8000-0000000000e1 recordingId=mem-rec-10 attempt=0 maxRetries=0 lastError=ffmpeg estancado: sin progreso en 60 ms (el segmento abierto no crece y no hay output en stderr)
+
+[90mstderr[2m | tests/streamRecorderService.test.ts[2m > [22m[2mstartRecording — loop de captura[2m > [22m[2mwatchdog de estancamiento (PI-04)[2m > [22m[2msi el proceso no reporta muerte tras SIGKILL, la salida forzada cuenta el intento como fallido
+[22m[39m[WARN] 2026-12-01T22:39:49.756Z [recorder] ffmpeg estancado — matando el proceso para reintentar tenantId=00000000-0000-4000-8000-00000000000a transmissionId=00000000-0000-4000-8000-0000000000e1 recordingId=mem-rec-11 attempt=0 maxRetries=3 stallTimeoutMs=60
+
+[90mstderr[2m | tests/streamRecorderService.test.ts[2m > [22m[2mstartRecording — loop de captura[2m > [22m[2mwatchdog de estancamiento (PI-04)[2m > [22m[2msi el proceso no reporta muerte tras SIGKILL, la salida forzada cuenta el intento como fallido
+[22m[39m[WARN] 2026-12-01T22:39:49.804Z [recorder] ffmpeg cayó (intento 1/3); re-resolviendo en 4000 ms… tenantId=00000000-0000-4000-8000-00000000000a transmissionId=00000000-0000-4000-8000-0000000000e1 recordingId=mem-rec-11 attempt=1 maxRetries=3
+
+ [32m✓[39m tests/streamRecorderService.test.ts [2m([22m[2m24 tests[22m[2m)[22m[33m 1374[2mms[22m[39m
+[90mstderr[2m | tests/transmissionsVodUpload.test.ts[2m > [22m[2mPOST /api/transmissions/vod-upload[2m > [22m[2mffprobe no disponible → 201 igual (fallback extensión+tamaño)
+[22m[39m[Transmissions] VOD upload: ffprobe no disponible — pista de video sin verificar
+
+ [32m✓[39m tests/transmissionsVodUpload.test.ts [2m([22m[2m22 tests[22m[2m)[22m[33m 794[2mms[22m[39m
+[90mstderr[2m | tests/chatContextService.test.ts[2m > [22m[2mprocessRecordingSegment — chat como input del analyzer (F1.4)[2m > [22m[2mconsulta el provider en el rango del segmento y pasa el bloque al analyze
+[22m[39m[AgentHook] store falló en post_analysis (tenant tenant-a): Failed query: select "id", "tenant_id", "name", "description", "system_prompt", "position", "after_step", "is_enabled", "ai_provider", "temperature", "max_tokens", "tools", "template_id", "created_at", "updated_at" from "custom_agents" where ("custom_agents"."tenant_id" = $1 and "custom_agents"."is_enabled" = $2 and "custom_agents"."after_step" in ($3, $4, $5, $6, $7, $8)) order by "custom_agents"."position" asc, "custom_agents"."created_at" asc
+params: tenant-a,true,post_analysis,capture,transcribe,analyze,insights,search
+
+[90mstderr[2m | tests/chatContextService.test.ts[2m > [22m[2mprocessRecordingSegment — chat como input del analyzer (F1.4)[2m > [22m[2mmoments que solapan la ventana con spike: score boosteado + tag en reason
+[22m[39m[AgentHook] store falló en post_analysis (tenant tenant-a): Failed query: select "id", "tenant_id", "name", "description", "system_prompt", "position", "after_step", "is_enabled", "ai_provider", "temperature", "max_tokens", "tools", "template_id", "created_at", "updated_at" from "custom_agents" where ("custom_agents"."tenant_id" = $1 and "custom_agents"."is_enabled" = $2 and "custom_agents"."after_step" in ($3, $4, $5, $6, $7, $8)) order by "custom_agents"."position" asc, "custom_agents"."created_at" asc
+params: tenant-a,true,post_analysis,capture,transcribe,analyze,insights,search
+
+[90mstderr[2m | tests/chatContextService.test.ts[2m > [22m[2mprocessRecordingSegment — chat como input del analyzer (F1.4)[2m > [22m[2mREGRESIÓN sin chat: chatContext undefined y moments idénticos al analyzer
+[22m[39m[AgentHook] store falló en post_analysis (tenant tenant-a): Failed query: select "id", "tenant_id", "name", "description", "system_prompt", "position", "after_step", "is_enabled", "ai_provider", "temperature", "max_tokens", "tools", "template_id", "created_at", "updated_at" from "custom_agents" where ("custom_agents"."tenant_id" = $1 and "custom_agents"."is_enabled" = $2 and "custom_agents"."after_step" in ($3, $4, $5, $6, $7, $8)) order by "custom_agents"."position" asc, "custom_agents"."created_at" asc
+params: tenant-a,true,post_analysis,capture,transcribe,analyze,insights,search
+
+ [32m✓[39m tests/chatContextService.test.ts [2m([22m[2m23 tests[22m[2m)[22m[33m 657[2mms[22m[39m
+   [33m[2m✓[22m[39m processRecordingSegment — chat como input del analyzer (F1.4)[2m > [22mconsulta el provider en el rango del segmento y pasa el bloque al analyze [33m 588[2mms[22m[39m
+[90mstderr[2m | tests/analysisEngine.test.ts[2m > [22m[2mprocessRecordingSegment — utterances → transcript_segments[2m > [22m[2mmapea offsets relativos del archivo a absolutos (startMs del segmento + offset)
+[22m[39m[AgentHook] store falló en post_analysis (tenant tenant-a): Failed query: select "id", "tenant_id", "name", "description", "system_prompt", "position", "after_step", "is_enabled", "ai_provider", "temperature", "max_tokens", "tools", "template_id", "created_at", "updated_at" from "custom_agents" where ("custom_agents"."tenant_id" = $1 and "custom_agents"."is_enabled" = $2 and "custom_agents"."after_step" in ($3, $4, $5, $6, $7, $8)) order by "custom_agents"."position" asc, "custom_agents"."created_at" asc
+params: tenant-a,true,post_analysis,capture,transcribe,analyze,insights,search
+
+[90mstderr[2m | tests/analysisEngine.test.ts[2m > [22m[2mprocessRecordingSegment — utterances → transcript_segments[2m > [22m[2mextrae el audio de la key storagePrefix/fileRef y transcribe ese archivo
+[22m[39m[AgentHook] store falló en post_analysis (tenant tenant-a): Failed query: select "id", "tenant_id", "name", "description", "system_prompt", "position", "after_step", "is_enabled", "ai_provider", "temperature", "max_tokens", "tools", "template_id", "created_at", "updated_at" from "custom_agents" where ("custom_agents"."tenant_id" = $1 and "custom_agents"."is_enabled" = $2 and "custom_agents"."after_step" in ($3, $4, $5, $6, $7, $8)) order by "custom_agents"."position" asc, "custom_agents"."created_at" asc
+params: tenant-a,true,post_analysis,capture,transcribe,analyze,insights,search
+
+[90mstderr[2m | tests/analysisEngine.test.ts[2m > [22m[2mprocessRecordingSegment — análisis → segments/moments/quotes[2m > [22m[2mescribe unidades temáticas vía transmissionSegmentsService real
+[22m[39m[AgentHook] store falló en post_analysis (tenant tenant-a): Failed query: select "id", "tenant_id", "name", "description", "system_prompt", "position", "after_step", "is_enabled", "ai_provider", "temperature", "max_tokens", "tools", "template_id", "created_at", "updated_at" from "custom_agents" where ("custom_agents"."tenant_id" = $1 and "custom_agents"."is_enabled" = $2 and "custom_agents"."after_step" in ($3, $4, $5, $6, $7, $8)) order by "custom_agents"."position" asc, "custom_agents"."created_at" asc
+params: tenant-a,true,post_analysis,capture,transcribe,analyze,insights,search
+
+[90mstderr[2m | tests/analysisEngine.test.ts[2m > [22m[2mprocessRecordingSegment — análisis → segments/moments/quotes[2m > [22m[2mescribe momentos kind=detected y citas como moments con reason=quote
+[22m[39m[AgentHook] store falló en post_analysis (tenant tenant-a): Failed query: select "id", "tenant_id", "name", "description", "system_prompt", "position", "after_step", "is_enabled", "ai_provider", "temperature", "max_tokens", "tools", "template_id", "created_at", "updated_at" from "custom_agents" where ("custom_agents"."tenant_id" = $1 and "custom_agents"."is_enabled" = $2 and "custom_agents"."after_step" in ($3, $4, $5, $6, $7, $8)) order by "custom_agents"."position" asc, "custom_agents"."created_at" asc
+params: tenant-a,true,post_analysis,capture,transcribe,analyze,insights,search
+
+[90mstderr[2m | tests/analysisEngine.test.ts[2m > [22m[2mprocessRecordingSegment — análisis → segments/moments/quotes[2m > [22m[2mpasa la ventana con offsets absolutos al analyzer
+[22m[39m[AgentHook] store falló en post_analysis (tenant tenant-a): Failed query: select "id", "tenant_id", "name", "description", "system_prompt", "position", "after_step", "is_enabled", "ai_provider", "temperature", "max_tokens", "tools", "template_id", "created_at", "updated_at" from "custom_agents" where ("custom_agents"."tenant_id" = $1 and "custom_agents"."is_enabled" = $2 and "custom_agents"."after_step" in ($3, $4, $5, $6, $7, $8)) order by "custom_agents"."position" asc, "custom_agents"."created_at" asc
+params: tenant-a,true,post_analysis,capture,transcribe,analyze,insights,search
+
+[90mstderr[2m | tests/analysisEngine.test.ts[2m > [22m[2malerts — fire-and-forget sobre el texto nuevo[2m > [22m[2mllama checkTranscriptAlerts con el texto nuevo y el tenant correcto
+[22m[39m[AgentHook] store falló en post_analysis (tenant tenant-a): Failed query: select "id", "tenant_id", "name", "description", "system_prompt", "position", "after_step", "is_enabled", "ai_provider", "temperature", "max_tokens", "tools", "template_id", "created_at", "updated_at" from "custom_agents" where ("custom_agents"."tenant_id" = $1 and "custom_agents"."is_enabled" = $2 and "custom_agents"."after_step" in ($3, $4, $5, $6, $7, $8)) order by "custom_agents"."position" asc, "custom_agents"."created_at" asc
+params: tenant-a,true,post_analysis,capture,transcribe,analyze,insights,search
+
+[90mstderr[2m | tests/analysisEngine.test.ts[2m > [22m[2mtranscripción vacía[2m > [22m[2msin utterances ni texto → no escribe nada ni llama analyze ni alerts
+[22m[39m[AnalysisEngine] segmento rec-1#0: transcripción sin utterances, no se escribe nada
+
+[90mstderr[2m | tests/analysisEngine.test.ts[2m > [22m[2mtranscripción vacía[2m > [22m[2mtexto plano sin utterances (whisper) → alertas igual, sin inserts ni análisis
+[22m[39m[AnalysisEngine] segmento rec-1#0: transcripción sin utterances, no se escribe nada
+
+[90mstderr[2m | tests/analysisEngine.test.ts[2m > [22m[2maislamiento por tenant[2m > [22m[2mtoda query del store lleva tenant_id
+[22m[39m[AgentHook] store falló en post_analysis (tenant tenant-a): Failed query: select "id", "tenant_id", "name", "description", "system_prompt", "position", "after_step", "is_enabled", "ai_provider", "temperature", "max_tokens", "tools", "template_id", "created_at", "updated_at" from "custom_agents" where ("custom_agents"."tenant_id" = $1 and "custom_agents"."is_enabled" = $2 and "custom_agents"."after_step" in ($3, $4, $5, $6, $7, $8)) order by "custom_agents"."position" asc, "custom_agents"."created_at" asc
+params: tenant-a,true,post_analysis,capture,transcribe,analyze,insights,search
+
+[90mstderr[2m | tests/analysisEngine.test.ts[2m > [22m[2mprocessTransmission — loop post-hoc sobre segmentos activos[2m > [22m[2mprocesa los segmentos activos en orden y encadena prevContext
+[22m[39m[AgentHook] store falló en post_analysis (tenant tenant-a): Failed query: select "id", "tenant_id", "name", "description", "system_prompt", "position", "after_step", "is_enabled", "ai_provider", "temperature", "max_tokens", "tools", "template_id", "created_at", "updated_at" from "custom_agents" where ("custom_agents"."tenant_id" = $1 and "custom_agents"."is_enabled" = $2 and "custom_agents"."after_step" in ($3, $4, $5, $6, $7, $8)) order by "custom_agents"."position" asc, "custom_agents"."created_at" asc
+params: tenant-a,true,post_analysis,capture,transcribe,analyze,insights,search
+
+[90mstderr[2m | tests/analysisEngine.test.ts[2m > [22m[2mprocessTransmission — loop post-hoc sobre segmentos activos[2m > [22m[2mprocesa los segmentos activos en orden y encadena prevContext
+[22m[39m[AgentHook] store falló en post_analysis (tenant tenant-a): Failed query: select "id", "tenant_id", "name", "description", "system_prompt", "position", "after_step", "is_enabled", "ai_provider", "temperature", "max_tokens", "tools", "template_id", "created_at", "updated_at" from "custom_agents" where ("custom_agents"."tenant_id" = $1 and "custom_agents"."is_enabled" = $2 and "custom_agents"."after_step" in ($3, $4, $5, $6, $7, $8)) order by "custom_agents"."position" asc, "custom_agents"."created_at" asc
+params: tenant-a,true,post_analysis,capture,transcribe,analyze,insights,search
+
+[90mstderr[2m | tests/analysisEngine.test.ts[2m > [22m[2mprocessTransmission — loop post-hoc sobre segmentos activos[2m > [22m[2mun segmento que falla se loguea y se saltea — no corta el loop
+[22m[39m[AgentHook] store falló en post_analysis (tenant tenant-a): Failed query: select "id", "tenant_id", "name", "description", "system_prompt", "position", "after_step", "is_enabled", "ai_provider", "temperature", "max_tokens", "tools", "template_id", "created_at", "updated_at" from "custom_agents" where ("custom_agents"."tenant_id" = $1 and "custom_agents"."is_enabled" = $2 and "custom_agents"."after_step" in ($3, $4, $5, $6, $7, $8)) order by "custom_agents"."position" asc, "custom_agents"."created_at" asc
+params: tenant-a,true,post_analysis,capture,transcribe,analyze,insights,search
+
+[90mstderr[2m | tests/analysisEngine.test.ts[2m > [22m[2mprocessTextSegment — segmento virtual de texto (F2.1)[2m > [22m[2mparte el texto en utterances por párrafo con offsets sintéticos
+[22m[39m[AgentHook] store falló en post_analysis (tenant tenant-a): Failed query: select "id", "tenant_id", "name", "description", "system_prompt", "position", "after_step", "is_enabled", "ai_provider", "temperature", "max_tokens", "tools", "template_id", "created_at", "updated_at" from "custom_agents" where ("custom_agents"."tenant_id" = $1 and "custom_agents"."is_enabled" = $2 and "custom_agents"."after_step" in ($3, $4, $5, $6, $7, $8)) order by "custom_agents"."position" asc, "custom_agents"."created_at" asc
+params: tenant-a,true,post_analysis,capture,transcribe,analyze,insights,search
+
+[90mstderr[2m | tests/analysisEngine.test.ts[2m > [22m[2mprocessTextSegment — segmento virtual de texto (F2.1)[2m > [22m[2mpasa la ventana sintética al analyzer con el speaker del input
+[22m[39m[AgentHook] store falló en post_analysis (tenant tenant-a): Failed query: select "id", "tenant_id", "name", "description", "system_prompt", "position", "after_step", "is_enabled", "ai_provider", "temperature", "max_tokens", "tools", "template_id", "created_at", "updated_at" from "custom_agents" where ("custom_agents"."tenant_id" = $1 and "custom_agents"."is_enabled" = $2 and "custom_agents"."after_step" in ($3, $4, $5, $6, $7, $8)) order by "custom_agents"."position" asc, "custom_agents"."created_at" asc
+params: tenant-a,true,post_analysis,capture,transcribe,analyze,insights,search
+
+[90mstderr[2m | tests/analysisEngine.test.ts[2m > [22m[2mprocessTextSegment — segmento virtual de texto (F2.1)[2m > [22m[2mescribe segments/moments/quotes igual que el camino de audio + alertas
+[22m[39m[AgentHook] store falló en post_analysis (tenant tenant-a): Failed query: select "id", "tenant_id", "name", "description", "system_prompt", "position", "after_step", "is_enabled", "ai_provider", "temperature", "max_tokens", "tools", "template_id", "created_at", "updated_at" from "custom_agents" where ("custom_agents"."tenant_id" = $1 and "custom_agents"."is_enabled" = $2 and "custom_agents"."after_step" in ($3, $4, $5, $6, $7, $8)) order by "custom_agents"."position" asc, "custom_agents"."created_at" asc
+params: tenant-a,true,post_analysis,capture,transcribe,analyze,insights,search
+
+[90mstderr[2m | tests/analysisEngine.test.ts[2m > [22m[2mprocessTextSegment — segmento virtual de texto (F2.1)[2m > [22m[2mtexto vacío → no escribe nada ni llama analyze ni alerts
+[22m[39m[AnalysisEngine] tx-1: texto vacío, no se escribe nada
+
+[90mstderr[2m | tests/analysisEngine.test.ts[2m > [22m[2mprocessTextSegment — segmento virtual de texto (F2.1)[2m > [22m[2mun párrafo gigante se re-corta por oraciones en chunks legibles
+[22m[39m[AgentHook] store falló en post_analysis (tenant tenant-a): Failed query: select "id", "tenant_id", "name", "description", "system_prompt", "position", "after_step", "is_enabled", "ai_provider", "temperature", "max_tokens", "tools", "template_id", "created_at", "updated_at" from "custom_agents" where ("custom_agents"."tenant_id" = $1 and "custom_agents"."is_enabled" = $2 and "custom_agents"."after_step" in ($3, $4, $5, $6, $7, $8)) order by "custom_agents"."position" asc, "custom_agents"."created_at" asc
+params: tenant-a,true,post_analysis,capture,transcribe,analyze,insights,search
+
+ [32m✓[39m tests/analysisEngine.test.ts [2m([22m[2m21 tests[22m[2m)[22m[33m 790[2mms[22m[39m
+   [33m[2m✓[22m[39m processRecordingSegment — utterances → transcript_segments[2m > [22mmapea offsets relativos del archivo a absolutos (startMs del segmento + offset) [33m 625[2mms[22m[39m
+[90mstderr[2m | tests/rawRetentionService.test.ts[2m > [22m[2mpurga de retención en el tick del scheduler[2m > [22m[2mcorre la purga en el primer tick (catch-up post-boot) y no en el siguiente
+[22m[39m[ERROR] 2026-12-01T22:40:06.587Z [TransmissionScheduler] backup de assets falló err={ name: 'TypeError', message: 'executor.select is not a function', stack: 'TypeError: executor.select is not a function\n    at Object.listAssetSources (C:\\Users\\Asus\\orca\\workspaces\\periodistapp\\pc02-integ-20261201\\src\\server\\services\\assetBackupService.ts:310:10)\n    at syncAssetBackups (C:\\Users\\Asus\\orca\\workspaces\\periodistapp\\pc02-integ-20261201\\src\\server\\services\\assetBackupService.ts:580:28)\n    at Object.syncBackup (C:\\Users\\Asus\\orca\\workspaces\\periodistapp\\pc02-integ-20261201\\src\\server\\services\\transmissionSchedulerService.ts:670:43)\n    at checkAndRunScheduledTransmissions (C:\\Users\\Asus\\orca\\workspaces\\periodistapp\\pc02-integ-20261201\\src\\server\\services\\transmissionSchedulerService.ts:1355:36)\n    at processTicksAndRejections (node:internal/process/task_queues:104:5)\n    at C:\\Users\\Asus\\orca\\workspaces\\periodistapp\\pc02-integ-20261201\\tests\\rawRetentionService.test.ts:573:5\n    at file:///C:/Users/Asus/orca/workspaces/periodistapp/pc02-integ-20261201/node_modules/@vitest/runner/dist/chunk-hooks.js:752:20' }
+
+[90mstderr[2m | tests/rawRetentionService.test.ts[2m > [22m[2mpurga de retención en el tick del scheduler[2m > [22m[2mrespeta RETENTION_PURGE_INTERVAL_MINUTES y RETENTION_PURGE_ENABLED
+[22m[39m[ERROR] 2026-12-01T22:40:06.758Z [TransmissionScheduler] backup de assets falló err={ name: 'TypeError', message: 'executor.select is not a function', stack: 'TypeError: executor.select is not a function\n    at Object.listAssetSources (C:\\Users\\Asus\\orca\\workspaces\\periodistapp\\pc02-integ-20261201\\src\\server\\services\\assetBackupService.ts:310:10)\n    at syncAssetBackups (C:\\Users\\Asus\\orca\\workspaces\\periodistapp\\pc02-integ-20261201\\src\\server\\services\\assetBackupService.ts:580:28)\n    at Object.syncBackup (C:\\Users\\Asus\\orca\\workspaces\\periodistapp\\pc02-integ-20261201\\src\\server\\services\\transmissionSchedulerService.ts:670:43)\n    at checkAndRunScheduledTransmissions (C:\\Users\\Asus\\orca\\workspaces\\periodistapp\\pc02-integ-20261201\\src\\server\\services\\transmissionSchedulerService.ts:1355:36)\n    at processTicksAndRejections (node:internal/process/task_queues:104:5)\n    at C:\\Users\\Asus\\orca\\workspaces\\periodistapp\\pc02-integ-20261201\\tests\\rawRetentionService.test.ts:588:5\n    at file:///C:/Users/Asus/orca/workspaces/periodistapp/pc02-integ-20261201/node_modules/@vitest/runner/dist/chunk-hooks.js:752:20' }
+
+[90mstderr[2m | tests/rawRetentionService.test.ts[2m > [22m[2mpurga de retención en el tick del scheduler[2m > [22m[2muna purga que lanza no tumba el scheduler
+[22m[39m[ERROR] 2026-12-01T22:40:06.920Z [TransmissionScheduler] purga de retención falló err={ name: 'Error', message: 'DB caída', stack: 'Error: DB caída\n    at Object.w.deps.purgeRetention (C:\\Users\\Asus\\orca\\workspaces\\periodistapp\\pc02-integ-20261201\\tests\\rawRetentionService.test.ts:611:13)\n    at checkAndRunScheduledTransmissions (C:\\Users\\Asus\\orca\\workspaces\\periodistapp\\pc02-integ-20261201\\src\\server\\services\\transmissionSchedulerService.ts:1322:36)\n    at processTicksAndRejections (node:internal/process/task_queues:104:5)\n    at C:\\Users\\Asus\\orca\\workspaces\\periodistapp\\pc02-integ-20261201\\tests\\rawRetentionService.test.ts:614:5\n    at file:///C:/Users/Asus/orca/workspaces/periodistapp/pc02-integ-20261201/node_modules/@vitest/runner/dist/chunk-hooks.js:752:20' }
+
+[90mstderr[2m | tests/rawRetentionService.test.ts[2m > [22m[2mpurga de retención en el tick del scheduler[2m > [22m[2muna purga que lanza no tumba el scheduler
+[22m[39m[ERROR] 2026-12-01T22:40:06.921Z [TransmissionScheduler] backup de assets falló err={ name: 'TypeError', message: 'executor.select is not a function', stack: 'TypeError: executor.select is not a function\n    at Object.listAssetSources (C:\\Users\\Asus\\orca\\workspaces\\periodistapp\\pc02-integ-20261201\\src\\server\\services\\assetBackupService.ts:310:10)\n    at syncAssetBackups (C:\\Users\\Asus\\orca\\workspaces\\periodistapp\\pc02-integ-20261201\\src\\server\\services\\assetBackupService.ts:580:28)\n    at Object.syncBackup (C:\\Users\\Asus\\orca\\workspaces\\periodistapp\\pc02-integ-20261201\\src\\server\\services\\transmissionSchedulerService.ts:670:43)\n    at checkAndRunScheduledTransmissions (C:\\Users\\Asus\\orca\\workspaces\\periodistapp\\pc02-integ-20261201\\src\\server\\services\\transmissionSchedulerService.ts:1355:36)\n    at processTicksAndRejections (node:internal/process/task_queues:104:5)\n    at C:\\Users\\Asus\\orca\\workspaces\\periodistapp\\pc02-integ-20261201\\tests\\rawRetentionService.test.ts:614:5\n    at file:///C:/Users/Asus/orca/workspaces/periodistapp/pc02-integ-20261201/node_modules/@vitest/runner/dist/chunk-hooks.js:752:20' }
+
+ [32m✓[39m tests/rawRetentionService.test.ts [2m([22m[2m23 tests[22m[2m)[22m[33m 955[2mms[22m[39m
+   [33m[2m✓[22m[39m purga de retención en el tick del scheduler[2m > [22mcorre la purga en el primer tick (catch-up post-boot) y no en el siguiente [33m 601[2mms[22m[39m
+ [32m✓[39m tests/assets.test.ts [2m([22m[2m52 tests[22m[2m)[22m[33m 931[2mms[22m[39m
+ [32m✓[39m tests/clipReframe.test.ts [2m([22m[2m23 tests[22m[2m)[22m[32m 230[2mms[22m[39m
+[90mstderr[2m | tests/assetBackupService.test.ts[2m > [22m[2mbackup de assets en el tick del scheduler[2m > [22m[2mun backup que lanza no tumba el scheduler
+[22m[39m[ERROR] 2026-12-01T22:40:18.449Z [TransmissionScheduler] backup de assets falló err={ name: 'Error', message: 'storage caído', stack: 'Error: storage caído\n    at Object.w.deps.syncBackup (C:\\Users\\Asus\\orca\\workspaces\\periodistapp\\pc02-integ-20261201\\tests\\assetBackupService.test.ts:655:13)\n    at checkAndRunScheduledTransmissions (C:\\Users\\Asus\\orca\\workspaces\\periodistapp\\pc02-integ-20261201\\src\\server\\services\\transmissionSchedulerService.ts:1355:36)\n    at processTicksAndRejections (node:internal/process/task_queues:104:5)\n    at C:\\Users\\Asus\\orca\\workspaces\\periodistapp\\pc02-integ-20261201\\tests\\assetBackupService.test.ts:658:5\n    at file:///C:/Users/Asus/orca/workspaces/periodistapp/pc02-integ-20261201/node_modules/@vitest/runner/dist/chunk-hooks.js:752:20' }
+
+ [32m✓[39m tests/assetBackupService.test.ts [2m([22m[2m24 tests[22m[2m)[22m[33m 589[2mms[22m[39m
+[90mstdout[2m | tests/twitchChatIngester.test.ts[2m > [22m[2mtwitchChatIngester (socket fake)[2m > [22m[2manónimo: handshake CAP REQ + NICK justinfan + JOIN, sin PASS → active
+[22m[39m[INFO] 2026-12-01T22:40:20.993Z [chat:twitch] chat conectado tenantId=t1 transmissionId=tx1 channel=canal auth=anonymous
+
+[90mstdout[2m | tests/twitchChatIngester.test.ts[2m > [22m[2mtwitchChatIngester (socket fake)[2m > [22m[2mOAuth (TWITCH_OAUTH_TOKEN+TWITCH_NICK): PASS oauth: + NICK fijo
+[22m[39m[INFO] 2026-12-01T22:40:20.997Z [chat:twitch] chat conectado tenantId=t1 transmissionId=tx1 channel=canal auth=oauth
+
+[90mstdout[2m | tests/twitchChatIngester.test.ts[2m > [22m[2mtwitchChatIngester (socket fake)[2m > [22m[2mtoken oauth: prefijado se normaliza (no duplica el prefijo)
+[22m[39m[INFO] 2026-12-01T22:40:20.999Z [chat:twitch] chat conectado tenantId=t1 transmissionId=tx1 channel=canal auth=oauth
+
+[90mstderr[2m | tests/twitchChatIngester.test.ts[2m > [22m[2mtwitchChatIngester (socket fake)[2m > [22m[2mTWITCH_CHAT_ANONYMOUS=0 sin OAuth → unconfigured (nunca crashea)
+[22m[39m[WARN] 2026-12-01T22:40:21.001Z [chat:twitch] sin OAuth ni modo anónimo habilitado tenantId=t1 transmissionId=tx1
+
+[90mstdout[2m | tests/twitchChatIngester.test.ts[2m > [22m[2mtwitchChatIngester (socket fake)[2m > [22m[2mVOD (/videos/<id>) → unavailable, sin dial
+[22m[39m[INFO] 2026-12-01T22:40:21.003Z [chat:twitch] VOD sin chat por IRC tenantId=t1 transmissionId=tx1 streamUrl=https://www.twitch.tv/videos/999
+
+[90mstdout[2m | tests/twitchChatIngester.test.ts[2m > [22m[2mtwitchChatIngester (socket fake)[2m > [22m[2m/directory → unavailable unsupported_url
+[22m[39m[INFO] 2026-12-01T22:40:21.005Z [chat:twitch] URL sin canal joineable tenantId=t1 transmissionId=tx1 streamUrl=https://www.twitch.tv/directory
+
+[90mstdout[2m | tests/twitchChatIngester.test.ts[2m > [22m[2mtwitchChatIngester (socket fake)[2m > [22m[2mPING del server → PONG con el mismo token
+[22m[39m[INFO] 2026-12-01T22:40:21.031Z [chat:twitch] chat conectado tenantId=t1 transmissionId=tx1 channel=canal auth=anonymous
+
+[90mstdout[2m | tests/twitchChatIngester.test.ts[2m > [22m[2mtwitchChatIngester (socket fake)[2m > [22m[2mPRIVMSG → ctx.emit con campos mapeados; dedupe por id; framing por CRLF partido
+[22m[39m[INFO] 2026-12-01T22:40:21.033Z [chat:twitch] chat conectado tenantId=t1 transmissionId=tx1 channel=canal auth=anonymous
+
+[90mstdout[2m | tests/twitchChatIngester.test.ts[2m > [22m[2mtwitchChatIngester (socket fake)[2m > [22m[2mchar UTF-8 multibyte partido entre chunks → emoji intacto, sin U+FFFD
+[22m[39m[INFO] 2026-12-01T22:40:21.090Z [chat:twitch] chat conectado tenantId=t1 transmissionId=tx1 channel=canal auth=anonymous
+
+[90mstdout[2m | tests/twitchChatIngester.test.ts[2m > [22m[2mtwitchChatIngester (socket fake)[2m > [22m[2mclose del socket → reconecta con backoff y re-handshake
+[22m[39m[INFO] 2026-12-01T22:40:21.152Z [chat:twitch] chat conectado tenantId=t1 transmissionId=tx1 channel=canal auth=anonymous
+
+[90mstdout[2m | tests/twitchChatIngester.test.ts[2m > [22m[2mtwitchChatIngester (socket fake)[2m > [22m[2mclose del socket → reconecta con backoff y re-handshake
+[22m[39m[INFO] 2026-12-01T22:40:21.153Z [chat:twitch] socket cerrado, reconectando tenantId=t1 transmissionId=tx1 attempt=1 backoffMs=1000
+
+[90mstdout[2m | tests/twitchChatIngester.test.ts[2m > [22m[2mtwitchChatIngester (socket fake)[2m > [22m[2mstop: destruye el socket, no reintenta, idempotente
+[22m[39m[INFO] 2026-12-01T22:40:21.261Z [chat:twitch] chat conectado tenantId=t1 transmissionId=tx1 channel=canal auth=anonymous
+
+[90mstdout[2m | tests/twitchChatIngester.test.ts[2m > [22m[2mtwitchChatIngester × chatIngestionService[2m > [22m[2mstartForTransmission resuelve twitch por la URL y persiste mensajes
+[22m[39m[INFO] 2026-12-01T22:40:21.294Z [chat:twitch] chat conectado tenantId=tenant-1 transmissionId=tx-1 channel=canal auth=anonymous
+
+[90mstdout[2m | tests/twitchChatIngester.test.ts[2m > [22m[2mtwitchChatIngester × chatIngestionService[2m > [22m[2mstartForTransmission resuelve twitch por la URL y persiste mensajes
+[22m[39m[INFO] 2026-12-01T22:40:21.295Z [chat] ingesta iniciada tenantId=tenant-1 transmissionId=tx-1 platform=twitch
+
+ [32m✓[39m tests/twitchChatIngester.test.ts [2m([22m[2m47 tests[22m[2m)[22m[33m 394[2mms[22m[39m
+[90mstdout[2m | tests/transmissionSocket.test.ts[2m > [22m[2msocket.io — autenticación y rooms de transmisiones[2m > [22m[2mtoken válido + membresía → conecta y entra a tenant:{tenantId}
+[22m[39m[Socket.IO] Client connected to tenant:tenant-a
+
+[90mstdout[2m | tests/transmissionSocket.test.ts[2m > [22m[2msocket.io — autenticación y rooms de transmisiones[2m > [22m[2mtransmission:subscribe propio → entra a transmission:{id}
+[22m[39m[Socket.IO] Client connected to tenant:tenant-a
+
+[90mstdout[2m | tests/transmissionSocket.test.ts[2m > [22m[2msocket.io — autenticación y rooms de transmisiones[2m > [22m[2msubscribe a transmisión de OTRO tenant → transmission:error, sin join
+[22m[39m[Socket.IO] Client connected to tenant:tenant-a
+
+[90mstdout[2m | tests/transmissionSocket.test.ts[2m > [22m[2msocket.io — autenticación y rooms de transmisiones[2m > [22m[2mtransmission:unsubscribe sale del room
+[22m[39m[Socket.IO] Client connected to tenant:tenant-a
+
+ [32m✓[39m tests/transmissionSocket.test.ts [2m([22m[2m7 tests[22m[2m)[22m[33m 338[2mms[22m[39m
+[90mstderr[2m | tests/publishApprove.test.ts[2m > [22m[2mPOST /api/review/:id/approve — circuito Zernio vs legacy[2m > [22m[2m(a) con conexiones Zernio encola un job por cuenta y queda approved
+[22m[39m[AgentHook] store falló en pre_publish (tenant tenant-a): executor.select is not a function
+
+[90mstderr[2m | tests/publishApprove.test.ts[2m > [22m[2mPOST /api/review/:id/approve — circuito Zernio vs legacy[2m > [22m[2mmedia: imageUrl local no viaja a los jobs (sólo URLs http(s))
+[22m[39m[AgentHook] store falló en pre_publish (tenant tenant-a): executor.select is not a function
+
+[90mstderr[2m | tests/publishApprove.test.ts[2m > [22m[2mPOST /api/review/:id/approve — circuito Zernio vs legacy[2m > [22m[2m(f) SIN conexiones Zernio → publishToChannels legacy corre intacto
+[22m[39m[AgentHook] store falló en pre_publish (tenant tenant-a): executor.select is not a function
+
+[90mstderr[2m | tests/publishApprove.test.ts[2m > [22m[2mPOST /api/review/:id/approve — circuito Zernio vs legacy[2m > [22m[2mre-aprobar el mismo id no duplica jobs (idempotency_key dedup)
+[22m[39m[AgentHook] store falló en pre_publish (tenant tenant-a): executor.select is not a function
+
+[90mstderr[2m | tests/publishApprove.test.ts[2m > [22m[2mPOST /api/review/:id/approve — circuito Zernio vs legacy[2m > [22m[2mre-aprobar el mismo id no duplica jobs (idempotency_key dedup)
+[22m[39m[AgentHook] store falló en pre_publish (tenant tenant-a): executor.select is not a function
+
+[90mstderr[2m | tests/publishApprove.test.ts[2m > [22m[2mPOST /api/review/batch — approve encola por publicación[2m > [22m[2mcon conexiones encola un job por cuenta en cada publicación
+[22m[39m[AgentHook] store falló en pre_publish (tenant tenant-a): executor.select is not a function
+
+[90mstderr[2m | tests/publishApprove.test.ts[2m > [22m[2mPOST /api/review/batch — approve encola por publicación[2m > [22m[2mcon conexiones encola un job por cuenta en cada publicación
+[22m[39m[AgentHook] store falló en pre_publish (tenant tenant-a): executor.select is not a function
+
+[90mstderr[2m | tests/publishApprove.test.ts[2m > [22m[2mPOST /api/review/batch — approve encola por publicación[2m > [22m[2mbatch sin conexiones → legacy publishToChannels por publicación
+[22m[39m[AgentHook] store falló en pre_publish (tenant tenant-a): executor.select is not a function
+
+[90mstderr[2m | tests/publishApprove.test.ts[2m > [22m[2mPOST /api/review/batch — approve encola por publicación[2m > [22m[2mbatch sin conexiones → legacy publishToChannels por publicación
+[22m[39m[AgentHook] store falló en pre_publish (tenant tenant-a): executor.select is not a function
+
+[90mstderr[2m | tests/publishApprove.test.ts[2m > [22m[2mapprove — hook pre_publish (F4.3)[2m > [22m[2mhook que lanza → la aprobación sigue y publica el texto original
+[22m[39m[Review] hook pre_publish falló para 11111111-1111-4111-8111-111111111111 (la aprobación sigue): agente caído
+
+[90mstderr[2m | tests/publishApprove.test.ts[2m > [22m[2mapprove — hook pre_publish (F4.3)[2m > [22m[2mbatch: hook que lanza no impide aprobar el resto del lote
+[22m[39m[Review] hook pre_publish falló para 11111111-1111-4111-8111-111111111111 (la aprobación sigue): agente caído
+
+[90mstderr[2m | tests/publishApprove.test.ts[2m > [22m[2mapprove — hook pre_publish (F4.3)[2m > [22m[2mbatch: hook que lanza no impide aprobar el resto del lote
+[22m[39m[Review] hook pre_publish falló para 11111111-1111-4111-8111-111111111112 (la aprobación sigue): agente caído
+
+ [32m✓[39m tests/publishApprove.test.ts [2m([22m[2m13 tests[22m[2m)[22m[33m 366[2mms[22m[39m
+[90mstderr[2m | tests/liveAnalysisRunner.test.ts[2m > [22m[2mhandleSegmentFinalized[2m > [22m[2mengine que rechaza → error tolerado, no propaga ni emite
+[22m[39m[live-analysis] segmento 00000000-0000-4000-8000-0000000000r1#3 falló: extractAudio: ffmpeg not found
+
+[90mstderr[2m | tests/liveAnalysisRunner.test.ts[2m > [22m[2msetSegmentFinalizedHook en streamRecorderService[2m > [22m[2mlos dos puntos de cierre invocan el hook con los 4 ids
+[22m[39m[WARN] 2026-12-01T22:40:30.954Z [recorder] ffmpeg estancado — matando el proceso para reintentar tenantId=00000000-0000-4000-8000-00000000000a transmissionId=00000000-0000-4000-8000-0000000000e1 recordingId=mem-rec-1 attempt=0 maxRetries=3 stallTimeoutMs=30000
+
+[90mstderr[2m | tests/liveAnalysisRunner.test.ts[2m > [22m[2msetSegmentFinalizedHook en streamRecorderService[2m > [22m[2mun hook que rechaza/tira NUNCA rompe la grabación
+[22m[39m[WARN] 2026-12-01T22:40:31.028Z [recorder] ffmpeg estancado — matando el proceso para reintentar tenantId=00000000-0000-4000-8000-00000000000a transmissionId=00000000-0000-4000-8000-0000000000e1 recordingId=mem-rec-2 attempt=0 maxRetries=3 stallTimeoutMs=30000
+
+ [32m✓[39m tests/liveAnalysisRunner.test.ts [2m([22m[2m7 tests[22m[2m)[22m[32m 277[2mms[22m[39m
+ [32m✓[39m tests/clipRecut.test.ts [2m([22m[2m32 tests[22m[2m)[22m[33m 358[2mms[22m[39m
+ [32m✓[39m tests/jobQueue.test.ts [2m([22m[2m23 tests[22m[2m)[22m[33m 319[2mms[22m[39m
+[90mstderr[2m | tests/publishChannels.test.ts[2m > [22m[2mapprove integrado con el plan de canales[2m > [22m[2m(a) tenant sin config ni conexiones → publishToChannels completo (como siempre)
+[22m[39m[AgentHook] store falló en pre_publish (tenant tenant-a): executor.select is not a function
+
+[90mstderr[2m | tests/publishChannels.test.ts[2m > [22m[2mapprove integrado con el plan de canales[2m > [22m[2m(d) híbrido: job Zernio + tramo legacy filtrado en el mismo approve
+[22m[39m[AgentHook] store falló en pre_publish (tenant tenant-a): executor.select is not a function
+
+[90mstderr[2m | tests/publishChannels.test.ts[2m > [22m[2mapprove integrado con el plan de canales[2m > [22m[2m(b) modo zernio sin forceLegacy: no hay tramo legacy (asset informado en skipped)
+[22m[39m[AgentHook] store falló en pre_publish (tenant tenant-a): executor.select is not a function
+
+[90mstderr[2m | tests/publishChannels.test.ts[2m > [22m[2mapprove integrado con el plan de canales[2m > [22m[2m(b) modo zernio + forceLegacy en el body → publica por el canal directo
+[22m[39m[AgentHook] store falló en pre_publish (tenant tenant-a): executor.select is not a function
+
+[90mstderr[2m | tests/publishChannels.test.ts[2m > [22m[2mapprove integrado con el plan de canales[2m > [22m[2mforceLegacy mal tipado → 400 (validación de body)
+[22m[39m[AgentHook] store falló en pre_publish (tenant tenant-a): executor.select is not a function
+
+ [32m✓[39m tests/publishChannels.test.ts [2m([22m[2m25 tests[22m[2m)[22m[33m 407[2mms[22m[39m
+ [32m✓[39m tests/socialConnections.test.ts [2m([22m[2m19 tests[22m[2m)[22m[32m 295[2mms[22m[39m
+[90mstderr[2m | tests/publishMentions.test.ts[2m > [22m[2mPOST /api/review/:id/publish-preview y approve — opciones PG-06[2m > [22m[2mapprove con excludePersonIds/hashtags compone y persiste el texto final
+[22m[39m[AgentHook] store falló en pre_publish (tenant tenant-a): executor.select is not a function
+
+[90mstderr[2m | tests/publishMentions.test.ts[2m > [22m[2mPOST /api/review/:id/publish-preview y approve — opciones PG-06[2m > [22m[2mexcludePersonIds mal tipado → 400 (no 500)
+[22m[39m[AgentHook] store falló en pre_publish (tenant tenant-a): executor.select is not a function
+
+ [32m✓[39m tests/publishMentions.test.ts [2m([22m[2m37 tests[22m[2m)[22m[33m 340[2mms[22m[39m
+ [32m✓[39m tests/autoPublish.test.ts [2m([22m[2m20 tests[22m[2m)[22m[33m 428[2mms[22m[39m
+[90mstderr[2m | tests/publishJobs.test.ts[2m > [22m[2mpublishWorker — claim + publishPost + mapping Zernio[2m > [22m[2m(b) publica mandando la Idempotency-Key de la fila y content/media/target
+[22m[39m[PublishWorker] syncSourceStatus: publication 22222222-2222-4222-8222-222222222222 a 'published' falló: __vite_ssr_import_0__.db.update is not a function
+
+[90mstderr[2m | tests/publishJobs.test.ts[2m > [22m[2mpublishWorker — claim + publishPost + mapping Zernio[2m > [22m[2m(c) 200 replay idempotente → publica igual (post.status published)
+[22m[39m[PublishWorker] syncSourceStatus: publication 22222222-2222-4222-8222-222222222222 a 'published' falló: __vite_ssr_import_0__.db.update is not a function
+
+[90mstderr[2m | tests/publishJobs.test.ts[2m > [22m[2mpublishWorker — claim + publishPost + mapping Zernio[2m > [22m[2mel claim es global pero respeta next_attempt_at futuro
+[22m[39m[PublishWorker] syncSourceStatus: publication 22222222-2222-4222-8222-222222222222 a 'published' falló: __vite_ssr_import_0__.db.update is not a function
+
+[90mstdout[2m | tests/publishJobs.test.ts[2m > [22m[2minitPublishWorker — guard de una sola instancia[2m > [22m[2muna segunda init se ignora con warning
+[22m[39m[PublishWorker] Inicializado — claim cada 10000 ms
+
+ [32m✓[39m tests/publishJobs.test.ts [2m([22m[2m38 tests[22m[2m)[22m[33m 457[2mms[22m[39m
+ [32m✓[39m tests/liveRoomApi.test.ts [2m([22m[2m16 tests[22m[2m)[22m[33m 371[2mms[22m[39m
+[90mstdout[2m | tests/chatIngestionService.test.ts[2m > [22m[2mstartForTransmission[2m > [22m[2mplataforma con factory → active y el ctx queda ligado a tenant/transmission
+[22m[39m[INFO] 2026-12-01T22:41:00.966Z [chat] ingesta iniciada tenantId=00000000-0000-4000-8000-00000000000a transmissionId=00000000-0000-4000-8000-0000000000e1 platform=youtube
+
+[90mstderr[2m | tests/chatIngestionService.test.ts[2m > [22m[2mstartForTransmission[2m > [22m[2mingester.start que lanza → status error, nunca propaga
+[22m[39m[ERROR] 2026-12-01T22:41:00.982Z [chat] ingester.start falló tenantId=00000000-0000-4000-8000-00000000000a transmissionId=00000000-0000-4000-8000-0000000000e1 platform=youtube err={ name: 'Error', message: 'falló la sesión', stack: 'Error: falló la sesión\n    at Object.start (C:\\Users\\Asus\\orca\\workspaces\\periodistapp\\pc02-integ-20261201\\tests\\chatIngestionService.test.ts:213:15)\n    at Object.startForTransmission (C:\\Users\\Asus\\orca\\workspaces\\periodistapp\\pc02-integ-20261201\\src\\server\\services\\chatIngestionService.ts:924:31)\n    at C:\\Users\\Asus\\orca\\workspaces\\periodistapp\\pc02-integ-20261201\\tests\\chatIngestionService.test.ts:219:31\n    at file:///C:/Users/Asus/orca/workspaces/periodistapp/pc02-integ-20261201/node_modules/@vitest/runner/dist/chunk-hooks.js:155:11\n    at file:///C:/Users/Asus/orca/workspaces/periodistapp/pc02-integ-20261201/node_modules/@vitest/runner/dist/chunk-hooks.js:752:26\n    at file:///C:/Users/Asus/orca/workspaces/periodistapp/pc02-integ-20261201/node_modules/@vitest/runner/dist/chunk-hooks.js:1897:20\n    at new Promise (<anonymous>)\n    at runWithTimeout (file:///C:/Users/Asus/orca/workspaces/periodistapp/pc02-integ-20261201/node_modules/@vitest/runner/dist/chunk-hooks.js:1863:10)\n    at runTest (file:///C:/Users/Asus/orca/workspaces/periodistapp/pc02-integ-20261201/node_modules/@vitest/runner/dist/chunk-hooks.js:1574:12)\n    at processTicksAndRejections (node:internal/process/task_queues:104:5)' }
+
+[90mstdout[2m | tests/chatIngestionService.test.ts[2m > [22m[2memit → live_chat_messages[2m > [22m[2mpersiste con tenant/transmission/platform y offset_ms desde started_at
+[22m[39m[INFO] 2026-12-01T22:41:00.986Z [chat] ingesta iniciada tenantId=00000000-0000-4000-8000-00000000000a transmissionId=00000000-0000-4000-8000-0000000000e1 platform=youtube
+
+[90mstdout[2m | tests/chatIngestionService.test.ts[2m > [22m[2memit → live_chat_messages[2m > [22m[2mdedupe por external_id: el segundo insert del mismo id no duplica
+[22m[39m[INFO] 2026-12-01T22:41:00.992Z [chat] ingesta iniciada tenantId=00000000-0000-4000-8000-00000000000a transmissionId=00000000-0000-4000-8000-0000000000e1 platform=youtube
+
+[90mstdout[2m | tests/chatIngestionService.test.ts[2m > [22m[2memit → live_chat_messages[2m > [22m[2mexternal_id null NO dedupea (como NULLs distintos en Postgres)
+[22m[39m[INFO] 2026-12-01T22:41:00.993Z [chat] ingesta iniciada tenantId=00000000-0000-4000-8000-00000000000a transmissionId=00000000-0000-4000-8000-0000000000e1 platform=youtube
+
+[90mstdout[2m | tests/chatIngestionService.test.ts[2m > [22m[2memit → live_chat_messages[2m > [22m[2mtexto vacío/whitespace se descarta sin tocar el store
+[22m[39m[INFO] 2026-12-01T22:41:00.994Z [chat] ingesta iniciada tenantId=00000000-0000-4000-8000-00000000000a transmissionId=00000000-0000-4000-8000-0000000000e1 platform=youtube
+
+[90mstdout[2m | tests/chatIngestionService.test.ts[2m > [22m[2memit → live_chat_messages[2m > [22m[2msin started_at → offset_ms null y no hay stats de ventanas
+[22m[39m[INFO] 2026-12-01T22:41:00.995Z [chat] ingesta iniciada tenantId=00000000-0000-4000-8000-00000000000a transmissionId=00000000-0000-4000-8000-0000000000e1 platform=youtube
+
+[90mstdout[2m | tests/chatIngestionService.test.ts[2m > [22m[2memit → live_chat_messages[2m > [22m[2mun fallo del store NO rompe emit ni al ingester
+[22m[39m[INFO] 2026-12-01T22:41:00.997Z [chat] ingesta iniciada tenantId=00000000-0000-4000-8000-00000000000a transmissionId=00000000-0000-4000-8000-0000000000e1 platform=youtube
+
+[90mstderr[2m | tests/chatIngestionService.test.ts[2m > [22m[2memit → live_chat_messages[2m > [22m[2mun fallo del store NO rompe emit ni al ingester
+[22m[39m[ERROR] 2026-12-01T22:41:01.000Z [chat] insertMessage falló tenantId=00000000-0000-4000-8000-00000000000a transmissionId=00000000-0000-4000-8000-0000000000e1 platform=youtube err={ name: 'Error', message: 'boom: insertMessage forzado', stack: 'Error: boom: insertMessage forzado\n    at Object.insertMessage (C:\\Users\\Asus\\orca\\workspaces\\periodistapp\\pc02-integ-20261201\\tests\\helpers\\memoryChatStore.ts:64:15)\n    at Object.emit (C:\\Users\\Asus\\orca\\workspaces\\periodistapp\\pc02-integ-20261201\\src\\server\\services\\chatIngestionService.ts:788:42)\n    at C:\\Users\\Asus\\orca\\workspaces\\periodistapp\\pc02-integ-20261201\\tests\\chatIngestionService.test.ts:329:25\n    at processTicksAndRejections (node:internal/process/task_queues:104:5)\n    at file:///C:/Users/Asus/orca/workspaces/periodistapp/pc02-integ-20261201/node_modules/@vitest/runner/dist/chunk-hooks.js:752:20' }
+
+[90mstdout[2m | tests/chatIngestionService.test.ts[2m > [22m[2mventanas de 60s → live_chat_segment_stats[2m > [22m[2mcierra ventanas al llegar mensajes de ventanas posteriores y flushea la abierta en stop
+[22m[39m[INFO] 2026-12-01T22:41:01.003Z [chat] ingesta iniciada tenantId=00000000-0000-4000-8000-00000000000a transmissionId=00000000-0000-4000-8000-0000000000e1 platform=youtube
+
+[90mstdout[2m | tests/chatIngestionService.test.ts[2m > [22m[2mventanas de 60s → live_chat_segment_stats[2m > [22m[2mlas ventanas vacías intermedias escriben fila con msg_count=0 (baseline honesto)
+[22m[39m[INFO] 2026-12-01T22:41:01.044Z [chat] ingesta iniciada tenantId=00000000-0000-4000-8000-00000000000a transmissionId=00000000-0000-4000-8000-0000000000e1 platform=youtube
+
+[90mstdout[2m | tests/chatIngestionService.test.ts[2m > [22m[2mventanas de 60s → live_chat_segment_stats[2m > [22m[2mspike: ventana con volumen muy superior al baseline → spike=true + z_score
+[22m[39m[INFO] 2026-12-01T22:41:01.048Z [chat] ingesta iniciada tenantId=00000000-0000-4000-8000-00000000000a transmissionId=00000000-0000-4000-8000-0000000000e1 platform=youtube
+
+[90mstdout[2m | tests/chatIngestionService.test.ts[2m > [22m[2mventanas de 60s → live_chat_segment_stats[2m > [22m[2mel baseline es POR transmisión: stats de otra tx no contaminan
+[22m[39m[INFO] 2026-12-01T22:41:01.051Z [chat] ingesta iniciada tenantId=00000000-0000-4000-8000-00000000000a transmissionId=00000000-0000-4000-8000-0000000000e1 platform=youtube
+
+[90mstdout[2m | tests/chatIngestionService.test.ts[2m > [22m[2mventanas de 60s → live_chat_segment_stats[2m > [22m[2mun mensaje duplicado NO cuenta en las stats de ventana (review: dedupe-counting)
+[22m[39m[INFO] 2026-12-01T22:41:01.053Z [chat] ingesta iniciada tenantId=00000000-0000-4000-8000-00000000000a transmissionId=00000000-0000-4000-8000-0000000000e1 platform=youtube
+
+[90mstdout[2m | tests/chatIngestionService.test.ts[2m > [22m[2mventanas de 60s → live_chat_segment_stats[2m > [22m[2mmensajes fuera de cobertura (sentAt previo al arranque o ventana cerrada) no se cuentan
+[22m[39m[INFO] 2026-12-01T22:41:01.055Z [chat] ingesta iniciada tenantId=00000000-0000-4000-8000-00000000000a transmissionId=00000000-0000-4000-8000-0000000000e1 platform=youtube
+
+[90mstdout[2m | tests/chatIngestionService.test.ts[2m > [22m[2mstop / stopAll[2m > [22m[2mstopForTransmission detiene el ingester y flushea la ventana abierta
+[22m[39m[INFO] 2026-12-01T22:41:01.059Z [chat] ingesta iniciada tenantId=00000000-0000-4000-8000-00000000000a transmissionId=00000000-0000-4000-8000-0000000000e1 platform=youtube
+
+[90mstdout[2m | tests/chatIngestionService.test.ts[2m > [22m[2mstop / stopAll[2m > [22m[2mstopAll detiene todas las transmisiones activas
+[22m[39m[INFO] 2026-12-01T22:41:01.082Z [chat] ingesta iniciada tenantId=00000000-0000-4000-8000-00000000000a transmissionId=00000000-0000-4000-8000-0000000000e1 platform=youtube
+
+[90mstdout[2m | tests/chatIngestionService.test.ts[2m > [22m[2mstop / stopAll[2m > [22m[2mstopAll detiene todas las transmisiones activas
+[22m[39m[INFO] 2026-12-01T22:41:01.082Z [chat] ingesta iniciada tenantId=00000000-0000-4000-8000-00000000000b transmissionId=00000000-0000-4000-8000-0000000000e2 platform=youtube
+
+[90mstdout[2m | tests/chatIngestionService.test.ts[2m > [22m[2memisión socket (F1.5)[2m > [22m[2mla ráfaga de un poll sale como UN emit live_chat al vencer la ventana corta
+[22m[39m[INFO] 2026-12-01T22:41:01.084Z [chat] ingesta iniciada tenantId=00000000-0000-4000-8000-00000000000a transmissionId=00000000-0000-4000-8000-0000000000e1 platform=youtube
+
+[90mstdout[2m | tests/chatIngestionService.test.ts[2m > [22m[2memisión socket (F1.5)[2m > [22m[2mal llegar al cap emite inmediato y el resto queda para el próximo batch
+[22m[39m[INFO] 2026-12-01T22:41:01.179Z [chat] ingesta iniciada tenantId=00000000-0000-4000-8000-00000000000a transmissionId=00000000-0000-4000-8000-0000000000e1 platform=youtube
+
+[90mstdout[2m | tests/chatIngestionService.test.ts[2m > [22m[2memisión socket (F1.5)[2m > [22m[2mstopForTransmission flushea el batch pendiente — nada se pierde
+[22m[39m[INFO] 2026-12-01T22:41:01.181Z [chat] ingesta iniciada tenantId=00000000-0000-4000-8000-00000000000a transmissionId=00000000-0000-4000-8000-0000000000e1 platform=youtube
+
+[90mstdout[2m | tests/chatIngestionService.test.ts[2m > [22m[2memisión socket (F1.5)[2m > [22m[2mun duplicado NO se reemite (ya viajó cuando se insertó)
+[22m[39m[INFO] 2026-12-01T22:41:01.183Z [chat] ingesta iniciada tenantId=00000000-0000-4000-8000-00000000000a transmissionId=00000000-0000-4000-8000-0000000000e1 platform=youtube
+
+[90mstdout[2m | tests/chatIngestionService.test.ts[2m > [22m[2memisión socket (F1.5)[2m > [22m[2mventana spike → UN emit live_chat_spike con msgCount y zScore persistido
+[22m[39m[INFO] 2026-12-01T22:41:01.184Z [chat] ingesta iniciada tenantId=00000000-0000-4000-8000-00000000000a transmissionId=00000000-0000-4000-8000-0000000000e1 platform=youtube
+
+[90mstdout[2m | tests/chatIngestionService.test.ts[2m > [22m[2memisión socket (F1.5)[2m > [22m[2mventanas normales no emiten spike (baseline/cold-start)
+[22m[39m[INFO] 2026-12-01T22:41:01.187Z [chat] ingesta iniciada tenantId=00000000-0000-4000-8000-00000000000a transmissionId=00000000-0000-4000-8000-0000000000e1 platform=youtube
+
+[90mstdout[2m | tests/chatIngestionService.test.ts[2m > [22m[2memisión socket (F1.5)[2m > [22m[2mrecordChatWindowStats (backfill/manual) persiste el spike pero NO emite live_chat_spike
+[22m[39m[INFO] 2026-12-01T22:41:01.188Z [chat] ingesta iniciada tenantId=00000000-0000-4000-8000-00000000000a transmissionId=00000000-0000-4000-8000-0000000000e1 platform=youtube
+
+[90mstdout[2m | tests/chatIngestionService.test.ts[2m > [22m[2memisión socket (F1.5)[2m > [22m[2mun emit que lanza no rompe la ingesta ni el próximo batch
+[22m[39m[INFO] 2026-12-01T22:41:01.190Z [chat] ingesta iniciada tenantId=00000000-0000-4000-8000-00000000000a transmissionId=00000000-0000-4000-8000-0000000000e1 platform=youtube
+
+[90mstderr[2m | tests/chatIngestionService.test.ts[2m > [22m[2memisión socket (F1.5)[2m > [22m[2mun emit que lanza no rompe la ingesta ni el próximo batch
+[22m[39m[WARN] 2026-12-01T22:41:01.222Z [chat] emisión live_chat falló tenantId=00000000-0000-4000-8000-00000000000a transmissionId=00000000-0000-4000-8000-0000000000e1 err={ name: 'Error', message: 'socket caído', stack: 'Error: socket caído\n    at emitChatBatch (C:\\Users\\Asus\\orca\\workspaces\\periodistapp\\pc02-integ-20261201\\tests\\chatIngestionService.test.ts:807:15)\n    at flushPendingChat (C:\\Users\\Asus\\orca\\workspaces\\periodistapp\\pc02-integ-20261201\\src\\server\\services\\chatIngestionService.ts:671:7)\n    at Timeout._onTimeout (C:\\Users\\Asus\\orca\\workspaces\\periodistapp\\pc02-integ-20261201\\src\\server\\services\\chatIngestionService.ts:705:9)\n    at listOnTimeout (node:internal/timers:685:17)\n    at processTimers (node:internal/timers:618:7)' }
+
+[90mstderr[2m | tests/chatIngestionService.test.ts[2m > [22m[2memisión socket (F1.5)[2m > [22m[2mun emit que lanza no rompe la ingesta ni el próximo batch
+[22m[39m[WARN] 2026-12-01T22:41:01.279Z [chat] emisión live_chat falló tenantId=00000000-0000-4000-8000-00000000000a transmissionId=00000000-0000-4000-8000-0000000000e1 err={ name: 'Error', message: 'socket caído', stack: 'Error: socket caído\n    at emitChatBatch (C:\\Users\\Asus\\orca\\workspaces\\periodistapp\\pc02-integ-20261201\\tests\\chatIngestionService.test.ts:807:15)\n    at flushPendingChat (C:\\Users\\Asus\\orca\\workspaces\\periodistapp\\pc02-integ-20261201\\src\\server\\services\\chatIngestionService.ts:671:7)\n    at Timeout._onTimeout (C:\\Users\\Asus\\orca\\workspaces\\periodistapp\\pc02-integ-20261201\\src\\server\\services\\chatIngestionService.ts:705:9)\n    at listOnTimeout (node:internal/timers:685:17)\n    at processTimers (node:internal/timers:618:7)' }
+
+ [32m✓[39m tests/chatIngestionService.test.ts [2m([22m[2m32 tests[22m[2m)[22m[33m 377[2mms[22m[39m
+ [32m✓[39m tests/logging.test.ts [2m([22m[2m14 tests[22m[2m)[22m[32m 256[2mms[22m[39m
+ [32m✓[39m tests/networkVariants.test.ts [2m([22m[2m34 tests[22m[2m)[22m[33m 330[2mms[22m[39m
+[90mstderr[2m | tests/transmissionScheduler.test.ts[2m > [22m[2mdispatch con live al aire[2m > [22m[2mcrea la corrida live_capture, la pasa a live y arranca la grabación
+[22m[39m[ERROR] 2026-12-01T22:41:09.991Z [TransmissionScheduler] purga de retención falló err={ name: 'TypeError', message: 'executor.select is not a function', stack: 'TypeError: executor.select is not a function\n    at Object.listExpiredCandidates (C:\\Users\\Asus\\orca\\workspaces\\periodistapp\\pc02-integ-20261201\\src\\server\\services\\rawRetentionService.ts:175:10)\n    at purgeExpiredRecordings (C:\\Users\\Asus\\orca\\workspaces\\periodistapp\\pc02-integ-20261201\\src\\server\\services\\rawRetentionService.ts:363:28)\n    at Object.purgeRetention (C:\\Users\\Asus\\orca\\workspaces\\periodistapp\\pc02-integ-20261201\\src\\server\\services\\transmissionSchedulerService.ts:669:51)\n    at Module.checkAndRunScheduledTransmissions (C:\\Users\\Asus\\orca\\workspaces\\periodistapp\\pc02-integ-20261201\\src\\server\\services\\transmissionSchedulerService.ts:1322:36)\n    at processTicksAndRejections (node:internal/process/task_queues:104:5)\n    at C:\\Users\\Asus\\orca\\workspaces\\periodistapp\\pc02-integ-20261201\\tests\\transmissionScheduler.test.ts:285:5\n    at file:///C:/Users/Asus/orca/workspaces/periodistapp/pc02-integ-20261201/node_modules/@vitest/runner/dist/chunk-hooks.js:752:20' }
+
+[90mstderr[2m | tests/transmissionScheduler.test.ts[2m > [22m[2mdispatch con live al aire[2m > [22m[2mcrea la corrida live_capture, la pasa a live y arranca la grabación
+[22m[39m[ERROR] 2026-12-01T22:41:10.003Z [TransmissionScheduler] backup de assets falló err={ name: 'TypeError', message: 'executor.select is not a function', stack: 'TypeError: executor.select is not a function\n    at Object.listAssetSources (C:\\Users\\Asus\\orca\\workspaces\\periodistapp\\pc02-integ-20261201\\src\\server\\services\\assetBackupService.ts:310:10)\n    at syncAssetBackups (C:\\Users\\Asus\\orca\\workspaces\\periodistapp\\pc02-integ-20261201\\src\\server\\services\\assetBackupService.ts:580:28)\n    at Object.syncBackup (C:\\Users\\Asus\\orca\\workspaces\\periodistapp\\pc02-integ-20261201\\src\\server\\services\\transmissionSchedulerService.ts:670:43)\n    at Module.checkAndRunScheduledTransmissions (C:\\Users\\Asus\\orca\\workspaces\\periodistapp\\pc02-integ-20261201\\src\\server\\services\\transmissionSchedulerService.ts:1355:36)\n    at processTicksAndRejections (node:internal/process/task_queues:104:5)\n    at C:\\Users\\Asus\\orca\\workspaces\\periodistapp\\pc02-integ-20261201\\tests\\transmissionScheduler.test.ts:285:5\n    at file:///C:/Users/Asus/orca/workspaces/periodistapp/pc02-integ-20261201/node_modules/@vitest/runner/dist/chunk-hooks.js:752:20' }
+
+[90mstdout[2m | tests/transmissionScheduler.test.ts[2m > [22m[2mreconcileOrphanedRuns[2m > [22m[2mlive con grabación abierta dentro de la ventana → cierra segmentos, interrupted→reanuda MISMO recording y la corrida sigue live
+[22m[39m[INFO] 2026-12-01T22:41:10.124Z [TransmissionScheduler] reanudando grabación huérfana tenantId=00000000-0000-4000-8000-00000000000a transmissionId=tx-viva recordingId=rec-1 outageMs=120000 nextSequence=2
+
+[90mstderr[2m | tests/transmissionScheduler.test.ts[2m > [22m[2mreconcileOrphanedRuns[2m > [22m[2mlive con grabación abierta dentro de la ventana → cierra segmentos, interrupted→reanuda MISMO recording y la corrida sigue live
+[22m[39m[WARN] 2026-12-01T22:41:10.123Z [TransmissionScheduler] grabación huérfana → interrupted tenantId=00000000-0000-4000-8000-00000000000a transmissionId=tx-viva recordingId=rec-1 openSegmentsClosed=1 outageMs=120000
+
+[90mstderr[2m | tests/transmissionScheduler.test.ts[2m > [22m[2mreconcileOrphanedRuns[2m > [22m[2mcorte largo (> ventana) → interrupted terminal, corrida a error con razón, NO reanuda
+[22m[39m[WARN] 2026-12-01T22:41:10.129Z [TransmissionScheduler] grabación huérfana → interrupted tenantId=00000000-0000-4000-8000-00000000000a transmissionId=tx-corte recordingId=rec-2 openSegmentsClosed=1 outageMs=3600000
+
+[90mstderr[2m | tests/transmissionScheduler.test.ts[2m > [22m[2mreconcileOrphanedRuns[2m > [22m[2mventana live ya vencida → terminal aunque el corte sea corto
+[22m[39m[WARN] 2026-12-01T22:41:10.132Z [TransmissionScheduler] grabación huérfana → interrupted tenantId=00000000-0000-4000-8000-00000000000a transmissionId=tx-vencida recordingId=rec-3 openSegmentsClosed=1 outageMs=60000
+
+[90mstdout[2m | tests/transmissionScheduler.test.ts[2m > [22m[2mreconcileOrphanedRuns[2m > [22m[2msegmento abierto sin archivo (stat falla) colapsa a start_ms y el corte se ancla ahí
+[22m[39m[INFO] 2026-12-01T22:41:10.133Z [TransmissionScheduler] reanudando grabación huérfana tenantId=00000000-0000-4000-8000-00000000000a transmissionId=tx-stat recordingId=rec-4 outageMs=300000 nextSequence=1
+
+[90mstderr[2m | tests/transmissionScheduler.test.ts[2m > [22m[2mreconcileOrphanedRuns[2m > [22m[2msegmento abierto sin archivo (stat falla) colapsa a start_ms y el corte se ancla ahí
+[22m[39m[WARN] 2026-12-01T22:41:10.133Z [TransmissionScheduler] grabación huérfana → interrupted tenantId=00000000-0000-4000-8000-00000000000a transmissionId=tx-stat recordingId=rec-4 openSegmentsClosed=1 outageMs=300000
+
+[90mstdout[2m | tests/transmissionScheduler.test.ts[2m > [22m[2mreconcileOrphanedRuns[2m > [22m[2muna grabación interrupted de un sweep previo se reanuda igual (idempotente)
+[22m[39m[INFO] 2026-12-01T22:41:10.135Z [TransmissionScheduler] reanudando grabación huérfana tenantId=00000000-0000-4000-8000-00000000000a transmissionId=tx-reint recordingId=rec-5 outageMs=480000 nextSequence=1
+
+[90mstderr[2m | tests/transmissionScheduler.test.ts[2m > [22m[2mreconcileOrphanedRuns[2m > [22m[2muna grabación interrupted de un sweep previo se reanuda igual (idempotente)
+[22m[39m[WARN] 2026-12-01T22:41:10.134Z [TransmissionScheduler] grabación huérfana → interrupted tenantId=00000000-0000-4000-8000-00000000000a transmissionId=tx-reint recordingId=rec-5 openSegmentsClosed=0 outageMs=480000
+
+[90mstdout[2m | tests/transmissionScheduler.test.ts[2m > [22m[2minitTransmissionScheduler / stopTransmissionScheduler[2m > [22m[2minit registra el intervalo y stop lo limpia sin lanzar
+[22m[39m[INFO] 2026-12-01T22:41:10.138Z [TransmissionScheduler] Inicializado — chequeo cada 60s tickMs=60000
+
+ [32m✓[39m tests/transmissionScheduler.test.ts [2m([22m[2m29 tests[22m[2m)[22m[32m 227[2mms[22m[39m
+[90mstderr[2m | tests/agentHooks.test.ts[2m > [22m[2mrunAgentsForHook — cadena tenant-scoped por hook[2m > [22m[2mstore que falla → passthrough del input, runs vacío, nunca propaga
+[22m[39m[AgentHook] store falló en post_note (tenant tenant-a): db caída
+
+[90mstderr[2m | tests/agentHooks.test.ts[2m > [22m[2mgenerateNote — hook post_note (F4.3)[2m > [22m[2mun dep que lanza deja la nota intacta (degradación honesta)
+[22m[39m[NoteFactory] hook post_note falló (la nota quedó intacta): agente caído
+
+[90mstderr[2m | tests/agentHooks.test.ts[2m > [22m[2mprocessTextSegment — hook post_analysis (F4.3)[2m > [22m[2mun hook que lanza deja el análisis del modelo intacto
+[22m[39m[AnalysisEngine] hook post_analysis falló en tx-hooks-1/texto: hook caído
+
+ [32m✓[39m tests/agentHooks.test.ts [2m([22m[2m31 tests[22m[2m)[22m[32m 190[2mms[22m[39m
+ [32m✓[39m tests/liveChatApi.test.ts [2m([22m[2m11 tests[22m[2m)[22m[32m 254[2mms[22m[39m
+[90mstderr[2m | tests/aiUsage.test.ts[2m > [22m[2mregistro de eventos[2m > [22m[2m(3) store caído → recordAiUsageEvent resuelve igual (best-effort)
+[22m[39m[WARN] 2026-12-01T22:41:18.752Z [AiUsage] no se pudo registrar el evento de uso err={ name: 'Error', message: 'insert falló (tabla simulada caída)', stack: 'Error: insert falló (tabla simulada caída)\n    at Object.insertEvent (C:\\Users\\Asus\\orca\\workspaces\\periodistapp\\pc02-integ-20261201\\tests\\helpers\\memoryAiUsageStore.ts:67:15)\n    at writeEvent (C:\\Users\\Asus\\orca\\workspaces\\periodistapp\\pc02-integ-20261201\\src\\server\\services\\aiUsageService.ts:185:13)\n    at Module.recordAiUsageEvent (C:\\Users\\Asus\\orca\\workspaces\\periodistapp\\pc02-integ-20261201\\src\\server\\services\\aiUsageService.ts:209:9)\n    at C:\\Users\\Asus\\orca\\workspaces\\periodistapp\\pc02-integ-20261201\\tests\\aiUsage.test.ts:303:13\n    at file:///C:/Users/Asus/orca/workspaces/periodistapp/pc02-integ-20261201/node_modules/@vitest/runner/dist/chunk-hooks.js:155:11\n    at file:///C:/Users/Asus/orca/workspaces/periodistapp/pc02-integ-20261201/node_modules/@vitest/runner/dist/chunk-hooks.js:752:26\n    at file:///C:/Users/Asus/orca/workspaces/periodistapp/pc02-integ-20261201/node_modules/@vitest/runner/dist/chunk-hooks.js:1897:20\n    at new Promise (<anonymous>)\n    at runWithTimeout (file:///C:/Users/Asus/orca/workspaces/periodistapp/pc02-integ-20261201/node_modules/@vitest/runner/dist/chunk-hooks.js:1863:10)\n    at runTest (file:///C:/Users/Asus/orca/workspaces/periodistapp/pc02-integ-20261201/node_modules/@vitest/runner/dist/chunk-hooks.js:1574:12)' } feature=news-generate provider=deepseek model=deepseek-chat
+
+[90mstderr[2m | tests/aiUsage.test.ts[2m > [22m[2mgateway — chatCompletion registra el evento[2m > [22m[2m(8) provider caído: evento success=false y la llamada sigue el fallback
+[22m[39m[WARN] 2026-12-01T22:41:18.913Z [AI] provider falló, probando el siguiente provider=deepseek err={ name: 'Error', message: 'deepseek 500', stack: 'Error: deepseek 500\n    at C:\\Users\\Asus\\orca\\workspaces\\periodistapp\\pc02-integ-20261201\\tests\\aiUsage.test.ts:656:44\n    at file:///C:/Users/Asus/orca/workspaces/periodistapp/pc02-integ-20261201/node_modules/@vitest/runner/dist/chunk-hooks.js:155:11\n    at file:///C:/Users/Asus/orca/workspaces/periodistapp/pc02-integ-20261201/node_modules/@vitest/runner/dist/chunk-hooks.js:752:26\n    at file:///C:/Users/Asus/orca/workspaces/periodistapp/pc02-integ-20261201/node_modules/@vitest/runner/dist/chunk-hooks.js:1897:20\n    at new Promise (<anonymous>)\n    at runWithTimeout (file:///C:/Users/Asus/orca/workspaces/periodistapp/pc02-integ-20261201/node_modules/@vitest/runner/dist/chunk-hooks.js:1863:10)\n    at runTest (file:///C:/Users/Asus/orca/workspaces/periodistapp/pc02-integ-20261201/node_modules/@vitest/runner/dist/chunk-hooks.js:1574:12)\n    at processTicksAndRejections (node:internal/process/task_queues:104:5)\n    at runSuite (file:///C:/Users/Asus/orca/workspaces/periodistapp/pc02-integ-20261201/node_modules/@vitest/runner/dist/chunk-hooks.js:1729:8)\n    at runSuite (file:///C:/Users/Asus/orca/workspaces/periodistapp/pc02-integ-20261201/node_modules/@vitest/runner/dist/chunk-hooks.js:1729:8)' }
+
+ [32m✓[39m tests/aiUsage.test.ts [2m([22m[2m26 tests[22m[2m)[22m[32m 185[2mms[22m[39m
+ [32m✓[39m tests/quoteFlyers.test.ts [2m([22m[2m19 tests[22m[2m)[22m[32m 187[2mms[22m[39m
+ [32m✓[39m tests/clipCutter.test.ts [2m([22m[2m16 tests[22m[2m)[22m[32m 74[2mms[22m[39m
+[90mstdout[2m | tests/imageSourceResolver.test.ts[2m > [22m[2mresolveImageSource — prioridad de fuentes[2m > [22m[2mperson gana la cadena: foto persistida en outputDir, sin web ni IA
+[22m[39m[ImageSource] foto de persona (person): María Sol → C:\Users\Asus\AppData\Local\Temp\f31-img-jCMjWS\noteimg_id-1.jpg
+
+[90mstderr[2m | tests/imageSourceResolver.test.ts[2m > [22m[2mresolveImageSource — prioridad de fuentes[2m > [22m[2msin personas → asset image aprobado gana; sin asset → web; sin web → IA
+[22m[39m[ImageSource] etapa 'person' falló: personsDetected vacío — sin personas que buscar
+
+[90mstderr[2m | tests/imageSourceResolver.test.ts[2m > [22m[2mresolveImageSource — prioridad de fuentes[2m > [22m[2msin personas → asset image aprobado gana; sin asset → web; sin web → IA
+[22m[39m[ImageSource] etapa 'person' falló: personsDetected vacío — sin personas que buscar
+
+[90mstderr[2m | tests/imageSourceResolver.test.ts[2m > [22m[2mresolveImageSource — prioridad de fuentes[2m > [22m[2msin personas → asset image aprobado gana; sin asset → web; sin web → IA
+[22m[39m[ImageSource] etapa 'person' falló: personsDetected vacío — sin personas que buscar
+
+[90mstderr[2m | tests/imageSourceResolver.test.ts[2m > [22m[2mresolveImageSource — prioridad de fuentes[2m > [22m[2msin personas → asset image aprobado gana; sin asset → web; sin web → IA
+[22m[39m[ImageSource] etapa 'asset' falló: sin assets kind=image aprobados
+
+[90mstdout[2m | tests/imageSourceResolver.test.ts[2m > [22m[2mresolveImageSource — prioridad de fuentes[2m > [22m[2msin personas → asset image aprobado gana; sin asset → web; sin web → IA
+[22m[39m[ArticleImage] imagen web: https://media.example/foto.jpg
+
+[90mstderr[2m | tests/imageSourceResolver.test.ts[2m > [22m[2mresolveImageSource — prioridad de fuentes[2m > [22m[2msin personas → asset image aprobado gana; sin asset → web; sin web → IA
+[22m[39m[ImageSource] etapa 'person' falló: personsDetected vacío — sin personas que buscar
+
+[90mstderr[2m | tests/imageSourceResolver.test.ts[2m > [22m[2mresolveImageSource — prioridad de fuentes[2m > [22m[2msin personas → asset image aprobado gana; sin asset → web; sin web → IA
+[22m[39m[ImageSource] etapa 'asset' falló: sin assets kind=image aprobados
+
+[90mstdout[2m | tests/imageSourceResolver.test.ts[2m > [22m[2mresolveImageSource — prioridad de fuentes[2m > [22m[2msin personas → asset image aprobado gana; sin asset → web; sin web → IA
+[22m[39m[ArticleImage] imagen IA (gemini): C:\Users\Asus\AppData\Local\Temp\f31-img-EDr0ek\ai_2.png
+
+[90mstderr[2m | tests/imageSourceResolver.test.ts[2m > [22m[2mresolveImageSource — prioridad de fuentes[2m > [22m[2mfallback completo → placeholder honesto con attempts de toda la cadena
+[22m[39m[ImageSource] etapa 'person' falló: personsDetected vacío — sin personas que buscar
+
+[90mstderr[2m | tests/imageSourceResolver.test.ts[2m > [22m[2mresolveImageSource — prioridad de fuentes[2m > [22m[2mfallback completo → placeholder honesto con attempts de toda la cadena
+[22m[39m[ImageSource] etapa 'asset' falló: sin assets kind=image aprobados
+
+[90mstderr[2m | tests/imageSourceResolver.test.ts[2m > [22m[2mresolveImageSource — prioridad de fuentes[2m > [22m[2mfallback completo → placeholder honesto con attempts de toda la cadena
+[22m[39m[ArticleImage] etapa 'ai' falló: no_provider_configured
+
+[90mstderr[2m | tests/imageSourceResolver.test.ts[2m > [22m[2mresolveImageSource — prioridad de fuentes[2m > [22m[2mfallback completo → placeholder honesto con attempts de toda la cadena
+[22m[39m[ArticleImage] sin imagen web ni IA — placeholder honesto: C:\Users\Asus\AppData\Local\Temp\f31-img-3wqOFp\noteimg_id-1.jpg
+
+[90mstderr[2m | tests/imageSourceResolver.test.ts[2m > [22m[2mresolveImageSource — personsDetected[2m > [22m[2mpersonsDetected vacío → etapa person salteada (aunque haya personas derivables)
+[22m[39m[ImageSource] etapa 'person' falló: personsDetected vacío — sin personas que buscar
+
+[90mstderr[2m | tests/imageSourceResolver.test.ts[2m > [22m[2mresolveImageSource — personsDetected[2m > [22m[2mpersonsDetected vacío → etapa person salteada (aunque haya personas derivables)
+[22m[39m[ImageSource] etapa 'asset' falló: sin assets kind=image aprobados
+
+[90mstdout[2m | tests/imageSourceResolver.test.ts[2m > [22m[2mresolveImageSource — personsDetected[2m > [22m[2mpersonsDetected vacío → etapa person salteada (aunque haya personas derivables)
+[22m[39m[ArticleImage] imagen web: https://media.example/foto.jpg
+
+[90mstderr[2m | tests/imageSourceResolver.test.ts[2m > [22m[2mresolveImageSource — personsDetected[2m > [22m[2mpersonsDetected con id ajeno a cualquier foto → cae a web
+[22m[39m[ImageSource] etapa 'person' falló: 1 persona(s) candidata(s) sin foto usable
+
+[90mstderr[2m | tests/imageSourceResolver.test.ts[2m > [22m[2mresolveImageSource — personsDetected[2m > [22m[2mpersonsDetected con id ajeno a cualquier foto → cae a web
+[22m[39m[ImageSource] etapa 'asset' falló: sin assets kind=image aprobados
+
+[90mstdout[2m | tests/imageSourceResolver.test.ts[2m > [22m[2mresolveImageSource — personsDetected[2m > [22m[2mpersonsDetected con id ajeno a cualquier foto → cae a web
+[22m[39m[ArticleImage] imagen web: https://media.example/foto.jpg
+
+[90mstderr[2m | tests/imageSourceResolver.test.ts[2m > [22m[2mresolveImageSource — personsDetected[2m > [22m[2mids malformados se descartan — no envenenan el inArray(uuid)
+[22m[39m[ImageSource] 2 personId(s) malformados descartados
+
+[90mstdout[2m | tests/imageSourceResolver.test.ts[2m > [22m[2mresolveImageSource — personsDetected[2m > [22m[2mids malformados se descartan — no envenenan el inArray(uuid)
+[22m[39m[ImageSource] foto de persona (person): Persona 01 → C:\Users\Asus\AppData\Local\Temp\f31-img-IfKcN8\noteimg_id-1.jpg
+
+[90mstderr[2m | tests/imageSourceResolver.test.ts[2m > [22m[2mresolveImageSource — personsDetected[2m > [22m[2mpersonsDetected TODO malformado → degrada limpio a web
+[22m[39m[ImageSource] 2 personId(s) malformados descartados
+[ImageSource] etapa 'person' falló: sin personas detectadas ni vinculadas al programa
+
+[90mstderr[2m | tests/imageSourceResolver.test.ts[2m > [22m[2mresolveImageSource — personsDetected[2m > [22m[2mpersonsDetected TODO malformado → degrada limpio a web
+[22m[39m[ImageSource] etapa 'asset' falló: sin assets kind=image aprobados
+
+[90mstdout[2m | tests/imageSourceResolver.test.ts[2m > [22m[2mresolveImageSource — personsDetected[2m > [22m[2mpersonsDetected TODO malformado → degrada limpio a web
+[22m[39m[ArticleImage] imagen web: https://media.example/foto.jpg
+
+[90mstderr[2m | tests/imageSourceResolver.test.ts[2m > [22m[2mresolveImageSource — personsDetected[2m > [22m[2mpersonId malformado dentro de speakers jsonb se descarta sin tumbar la etapa
+[22m[39m[ImageSource] 1 personId(s) malformados descartados
+
+[90mstdout[2m | tests/imageSourceResolver.test.ts[2m > [22m[2mresolveImageSource — personsDetected[2m > [22m[2mpersonId malformado dentro de speakers jsonb se descarta sin tumbar la etapa
+[22m[39m[ImageSource] foto de persona (person): Persona 02 → C:\Users\Asus\AppData\Local\Temp\f31-img-P8wgAq\noteimg_id-1.jpg
+
+[90mstdout[2m | tests/imageSourceResolver.test.ts[2m > [22m[2mresolveImageSource — personas derivadas del contexto[2m > [22m[2mtransmisión: persons de transcript_segments + speakers jsonb, en orden
+[22m[39m[ImageSource] foto de persona (person): Juan Panelista → C:\Users\Asus\AppData\Local\Temp\f31-img-k8SUen\noteimg_id-1.jpg
+
+[90mstdout[2m | tests/imageSourceResolver.test.ts[2m > [22m[2mresolveImageSource — personas derivadas del contexto[2m > [22m[2mprograma (explícito o derivado de la transmisión): enrolled primero
+[22m[39m[ImageSource] foto de persona (person): Conductora → C:\Users\Asus\AppData\Local\Temp\f31-img-VjO0MY\noteimg_id-1.jpg
+
+[90mstdout[2m | tests/imageSourceResolver.test.ts[2m > [22m[2mresolveImageSource — personas derivadas del contexto[2m > [22m[2mguest/conductor del programa SIN personId aporta su propia foto
+[22m[39m[ImageSource] foto de persona (guest): Invitado Sin Puente → C:\Users\Asus\AppData\Local\Temp\f31-img-hLCMiO\noteimg_id-1.png
+
+[90mstderr[2m | tests/imageSourceResolver.test.ts[2m > [22m[2mresolveImageSource — assets kind=image aprobados[2m > [22m[2masset del PROGRAMA gana al del tenant aunque sea más nuevo el genérico
+[22m[39m[ImageSource] etapa 'person' falló: personsDetected vacío — sin personas que buscar
+
+[90mstderr[2m | tests/imageSourceResolver.test.ts[2m > [22m[2mresolveImageSource — assets kind=image aprobados[2m > [22m[2masset draft/approved de otro estado NO se elige — sólo approved
+[22m[39m[ImageSource] etapa 'person' falló: personsDetected vacío — sin personas que buscar
+
+[90mstderr[2m | tests/imageSourceResolver.test.ts[2m > [22m[2mresolveImageSource — assets kind=image aprobados[2m > [22m[2masset draft/approved de otro estado NO se elige — sólo approved
+[22m[39m[ImageSource] etapa 'asset' falló: sin assets kind=image aprobados
+
+[90mstdout[2m | tests/imageSourceResolver.test.ts[2m > [22m[2mresolveImageSource — assets kind=image aprobados[2m > [22m[2masset draft/approved de otro estado NO se elige — sólo approved
+[22m[39m[ArticleImage] imagen web: https://media.example/foto.jpg
+
+[90mstderr[2m | tests/imageSourceResolver.test.ts[2m > [22m[2mresolveImageSource — assets kind=image aprobados[2m > [22m[2mpreferredAssetId gana antes que el pool aprobado
+[22m[39m[ImageSource] etapa 'person' falló: personsDetected vacío — sin personas que buscar
+
+[90mstdout[2m | tests/imageSourceResolver.test.ts[2m > [22m[2mresolveImageSource — registro kind=image en el ledger[2m > [22m[2mimagen producida (person) → asset kind=image draft con payload completo
+[22m[39m[ImageSource] foto de persona (person): Ana → C:\Users\Asus\AppData\Local\Temp\f31-img-rUsVlO\noteimg_id-1.jpg
+
+[90mstderr[2m | tests/imageSourceResolver.test.ts[2m > [22m[2mresolveImageSource — registro kind=image en el ledger[2m > [22m[2mpublicationId → source_table publications + ref DERIVADO (nunca el crudo)
+[22m[39m[ImageSource] etapa 'person' falló: personsDetected vacío — sin personas que buscar
+
+[90mstderr[2m | tests/imageSourceResolver.test.ts[2m > [22m[2mresolveImageSource — registro kind=image en el ledger[2m > [22m[2mpublicationId → source_table publications + ref DERIVADO (nunca el crudo)
+[22m[39m[ImageSource] etapa 'asset' falló: sin assets kind=image aprobados
+
+[90mstdout[2m | tests/imageSourceResolver.test.ts[2m > [22m[2mresolveImageSource — registro kind=image en el ledger[2m > [22m[2mpublicationId → source_table publications + ref DERIVADO (nunca el crudo)
+[22m[39m[ArticleImage] imagen web: https://media.example/foto.jpg
+
+[90mstderr[2m | tests/imageSourceResolver.test.ts[2m > [22m[2mresolveImageSource — registro kind=image en el ledger[2m > [22m[2mNO-colisión: convive con el asset kind=note de la misma publicación
+[22m[39m[ImageSource] etapa 'person' falló: personsDetected vacío — sin personas que buscar
+
+[90mstderr[2m | tests/imageSourceResolver.test.ts[2m > [22m[2mresolveImageSource — registro kind=image en el ledger[2m > [22m[2mNO-colisión: convive con el asset kind=note de la misma publicación
+[22m[39m[ImageSource] etapa 'asset' falló: sin assets kind=image aprobados
+
+[90mstdout[2m | tests/imageSourceResolver.test.ts[2m > [22m[2mresolveImageSource — registro kind=image en el ledger[2m > [22m[2mNO-colisión: convive con el asset kind=note de la misma publicación
+[22m[39m[ArticleImage] imagen web: https://media.example/foto.jpg
+
+[90mstderr[2m | tests/imageSourceResolver.test.ts[2m > [22m[2mresolveImageSource — registro kind=image en el ledger[2m > [22m[2mre-registro sin transmissionId preserva el que ya tenía la fila
+[22m[39m[ImageSource] etapa 'person' falló: personsDetected vacío — sin personas que buscar
+
+[90mstderr[2m | tests/imageSourceResolver.test.ts[2m > [22m[2mresolveImageSource — registro kind=image en el ledger[2m > [22m[2mre-registro sin transmissionId preserva el que ya tenía la fila
+[22m[39m[ImageSource] etapa 'asset' falló: sin assets kind=image aprobados
+
+[90mstdout[2m | tests/imageSourceResolver.test.ts[2m > [22m[2mresolveImageSource — registro kind=image en el ledger[2m > [22m[2mre-registro sin transmissionId preserva el que ya tenía la fila
+[22m[39m[ArticleImage] imagen web: https://media.example/foto.jpg
+
+[90mstderr[2m | tests/imageSourceResolver.test.ts[2m > [22m[2mresolveImageSource — registro kind=image en el ledger[2m > [22m[2msource=asset NO registra una fila nueva (el asset elegido ya es del ledger)
+[22m[39m[ImageSource] etapa 'person' falló: personsDetected vacío — sin personas que buscar
+
+[90mstderr[2m | tests/imageSourceResolver.test.ts[2m > [22m[2mresolveImageSource — registro kind=image en el ledger[2m > [22m[2mre-resolver el mismo contenido es idempotente (misma fila por ref v5)
+[22m[39m[ImageSource] etapa 'person' falló: personsDetected vacío — sin personas que buscar
+
+[90mstderr[2m | tests/imageSourceResolver.test.ts[2m > [22m[2mresolveImageSource — registro kind=image en el ledger[2m > [22m[2mre-resolver el mismo contenido es idempotente (misma fila por ref v5)
+[22m[39m[ImageSource] etapa 'asset' falló: sin assets kind=image aprobados
+
+[90mstdout[2m | tests/imageSourceResolver.test.ts[2m > [22m[2mresolveImageSource — registro kind=image en el ledger[2m > [22m[2mre-resolver el mismo contenido es idempotente (misma fila por ref v5)
+[22m[39m[ArticleImage] imagen web: https://media.example/foto.jpg
+
+[90mstderr[2m | tests/imageSourceResolver.test.ts[2m > [22m[2mresolveImageSource — registro kind=image en el ledger[2m > [22m[2mre-resolver el mismo contenido es idempotente (misma fila por ref v5)
+[22m[39m[ImageSource] etapa 'person' falló: personsDetected vacío — sin personas que buscar
+
+[90mstderr[2m | tests/imageSourceResolver.test.ts[2m > [22m[2mresolveImageSource — registro kind=image en el ledger[2m > [22m[2mre-resolver el mismo contenido es idempotente (misma fila por ref v5)
+[22m[39m[ImageSource] etapa 'asset' falló: sin assets kind=image aprobados
+
+[90mstdout[2m | tests/imageSourceResolver.test.ts[2m > [22m[2mresolveImageSource — registro kind=image en el ledger[2m > [22m[2mre-resolver el mismo contenido es idempotente (misma fila por ref v5)
+[22m[39m[ArticleImage] imagen web: https://media.example/foto.jpg
+
+[90mstderr[2m | tests/imageSourceResolver.test.ts[2m > [22m[2mresolveImageSource — aislamiento por tenant[2m > [22m[2mfoto de OTRO tenant nunca se elige
+[22m[39m[ImageSource] etapa 'person' falló: 1 persona(s) candidata(s) sin foto usable
+
+[90mstderr[2m | tests/imageSourceResolver.test.ts[2m > [22m[2mresolveImageSource — aislamiento por tenant[2m > [22m[2mfoto de OTRO tenant nunca se elige
+[22m[39m[ImageSource] etapa 'asset' falló: sin assets kind=image aprobados
+
+[90mstdout[2m | tests/imageSourceResolver.test.ts[2m > [22m[2mresolveImageSource — aislamiento por tenant[2m > [22m[2mfoto de OTRO tenant nunca se elige
+[22m[39m[ArticleImage] imagen web: https://media.example/foto.jpg
+
+[90mstderr[2m | tests/imageSourceResolver.test.ts[2m > [22m[2mresolveImageSource — aislamiento por tenant[2m > [22m[2mpersona vinculada al programa de OTRO tenant no se elige
+[22m[39m[ImageSource] etapa 'person' falló: sin personas detectadas ni vinculadas al programa
+
+[90mstderr[2m | tests/imageSourceResolver.test.ts[2m > [22m[2mresolveImageSource — aislamiento por tenant[2m > [22m[2mpersona vinculada al programa de OTRO tenant no se elige
+[22m[39m[ImageSource] etapa 'asset' falló: sin assets kind=image aprobados
+
+[90mstdout[2m | tests/imageSourceResolver.test.ts[2m > [22m[2mresolveImageSource — aislamiento por tenant[2m > [22m[2mpersona vinculada al programa de OTRO tenant no se elige
+[22m[39m[ArticleImage] imagen web: https://media.example/foto.jpg
+
+[90mstderr[2m | tests/imageSourceResolver.test.ts[2m > [22m[2mresolveImageSource — aislamiento por tenant[2m > [22m[2masset aprobado de OTRO tenant no se elige
+[22m[39m[ImageSource] etapa 'person' falló: personsDetected vacío — sin personas que buscar
+
+[90mstderr[2m | tests/imageSourceResolver.test.ts[2m > [22m[2mresolveImageSource — aislamiento por tenant[2m > [22m[2masset aprobado de OTRO tenant no se elige
+[22m[39m[ImageSource] etapa 'asset' falló: sin assets kind=image aprobados
+
+[90mstdout[2m | tests/imageSourceResolver.test.ts[2m > [22m[2mresolveImageSource — aislamiento por tenant[2m > [22m[2masset aprobado de OTRO tenant no se elige
+[22m[39m[ArticleImage] imagen web: https://media.example/foto.jpg
+
+[90mstderr[2m | tests/imageSourceResolver.test.ts[2m > [22m[2mresolveImageSource — aislamiento por tenant[2m > [22m[2mel programId no se deriva de una transmisión ajena
+[22m[39m[ImageSource] etapa 'person' falló: sin personas detectadas ni vinculadas al programa
+
+[90mstderr[2m | tests/imageSourceResolver.test.ts[2m > [22m[2mresolveImageSource — aislamiento por tenant[2m > [22m[2mel programId no se deriva de una transmisión ajena
+[22m[39m[ImageSource] etapa 'asset' falló: sin assets kind=image aprobados
+
+[90mstdout[2m | tests/imageSourceResolver.test.ts[2m > [22m[2mresolveImageSource — aislamiento por tenant[2m > [22m[2mel programId no se deriva de una transmisión ajena
+[22m[39m[ArticleImage] imagen web: https://media.example/foto.jpg
+
+[90mstdout[2m | tests/imageSourceResolver.test.ts[2m > [22m[2mresolveImageSource — aislamiento por tenant[2m > [22m[2mfoto no-raster se rechaza y la cadena sigue
+[22m[39m[ImageSource] foto de persona (person): Persona 02 → C:\Users\Asus\AppData\Local\Temp\f31-img-zlHvnI\noteimg_id-1.png
+
+[90mstderr[2m | tests/imageSourceResolver.test.ts[2m > [22m[2mresolveImageSource — aislamiento por tenant[2m > [22m[2mfoto no-raster se rechaza y la cadena sigue
+[22m[39m[ImageSource] etapa 'person' falló: Persona 01: la foto photo-rota no es un raster reconocido
+
+[90mstderr[2m | tests/imageSourceResolver.test.ts[2m > [22m[2mresolveImageSource — skipStages[2m > [22m[2mskipStages:['asset'] no re-elige aprobados — produce imagen nueva
+[22m[39m[ImageSource] etapa 'person' falló: personsDetected vacío — sin personas que buscar
+
+[90mstdout[2m | tests/imageSourceResolver.test.ts[2m > [22m[2mresolveImageSource — skipStages[2m > [22m[2mskipStages:['asset'] no re-elige aprobados — produce imagen nueva
+[22m[39m[ArticleImage] imagen web: https://media.example/foto.jpg
+
+[90mstderr[2m | tests/imageSourceResolver.test.ts[2m > [22m[2mresolveImageSource — skipStages[2m > [22m[2msin skipStages el mismo pool aprobado sí gana (control)
+[22m[39m[ImageSource] etapa 'person' falló: personsDetected vacío — sin personas que buscar
+
+ [32m✓[39m tests/imageSourceResolver.test.ts [2m([22m[2m30 tests[22m[2m)[22m[32m 127[2mms[22m[39m
+ [32m✓[39m tests/rawStorageService.test.ts [2m([22m[2m8 tests[22m[2m)[22m[32m 73[2mms[22m[39m
+[90mstderr[2m | tests/articleIngest.test.ts[2m > [22m[2mingestArticle — transmisión article → outputs del motor[2m > [22m[2mcrea la corrida source=article, corre el análisis y queda done
+[22m[39m[AgentHook] store falló en post_analysis (tenant tenant-a): Failed query: select "id", "tenant_id", "name", "description", "system_prompt", "position", "after_step", "is_enabled", "ai_provider", "temperature", "max_tokens", "tools", "template_id", "created_at", "updated_at" from "custom_agents" where ("custom_agents"."tenant_id" = $1 and "custom_agents"."is_enabled" = $2 and "custom_agents"."after_step" in ($3, $4, $5, $6, $7, $8)) order by "custom_agents"."position" asc, "custom_agents"."created_at" asc
+params: tenant-a,true,post_analysis,capture,transcribe,analyze,insights,search
+
+[90mstderr[2m | tests/articleIngest.test.ts[2m > [22m[2martículo → nota: el camino único de F2.2 end-to-end[2m > [22m[2mingesta article → segmentos del motor → generateNote → publication pending_review
+[22m[39m[AgentHook] store falló en post_analysis (tenant tenant-a): Failed query: select "id", "tenant_id", "name", "description", "system_prompt", "position", "after_step", "is_enabled", "ai_provider", "temperature", "max_tokens", "tools", "template_id", "created_at", "updated_at" from "custom_agents" where ("custom_agents"."tenant_id" = $1 and "custom_agents"."is_enabled" = $2 and "custom_agents"."after_step" in ($3, $4, $5, $6, $7, $8)) order by "custom_agents"."position" asc, "custom_agents"."created_at" asc
+params: tenant-a,true,post_analysis,capture,transcribe,analyze,insights,search
+
+[90mstderr[2m | tests/articleIngest.test.ts[2m > [22m[2martículo → nota: el camino único de F2.2 end-to-end[2m > [22m[2mingesta article → segmentos del motor → generateNote → publication pending_review
+[22m[39m[AgentHook] store falló en post_note (tenant tenant-a): Failed query: select "id", "tenant_id", "name", "description", "system_prompt", "position", "after_step", "is_enabled", "ai_provider", "temperature", "max_tokens", "tools", "template_id", "created_at", "updated_at" from "custom_agents" where ("custom_agents"."tenant_id" = $1 and "custom_agents"."is_enabled" = $2 and "custom_agents"."after_step" in ($3, $4, $5)) order by "custom_agents"."position" asc, "custom_agents"."created_at" asc
+params: tenant-a,true,post_note,generate_news,generate_title
+
+ [32m✓[39m tests/articleIngest.test.ts [2m([22m[2m11 tests[22m[2m)[22m[32m 121[2mms[22m[39m
+[90mstdout[2m | tests/youtubeChatIngester.test.ts[2m > [22m[2myoutubeChatIngester (fetch mockeado)[2m > [22m[2mwatch page sin chat → unavailable, pipeline intacto (sin poll, sin crash)
+[22m[39m[INFO] 2026-12-01T22:41:30.179Z [chat:youtube] stream sin chat habilitado tenantId=t1 transmissionId=tx1 streamUrl=https://www.youtube.com/watch?v=aBc_12-3xYz
+
+[90mstderr[2m | tests/youtubeChatIngester.test.ts[2m > [22m[2myoutubeChatIngester (fetch mockeado)[2m > [22m[2mwatch page 403 (IP bloqueada) sin apiKey → unavailable, sin crash
+[22m[39m[WARN] 2026-12-01T22:41:30.182Z [chat:youtube] innertube no inicializó tenantId=t1 transmissionId=tx1 status=invalid httpStatus=403
+[WARN] 2026-12-01T22:41:30.182Z [chat:youtube] innertube no disponible y sin YOUTUBE_API_KEY de fallback tenantId=t1 transmissionId=tx1 streamUrl=https://www.youtube.com/watch?v=aBc_12-3xYz
+
+[90mstdout[2m | tests/youtubeChatIngester.test.ts[2m > [22m[2myoutubeChatIngester (fetch mockeado)[2m > [22m[2mvideo privado (UNPLAYABLE) → unavailable
+[22m[39m[INFO] 2026-12-01T22:41:30.184Z [chat:youtube] video no disponible para chat tenantId=t1 transmissionId=tx1 status=unplayable
+
+[90mstderr[2m | tests/youtubeChatIngester.test.ts[2m > [22m[2myoutubeChatIngester (fetch mockeado)[2m > [22m[2mfallback Data API: innertube bloqueado + YOUTUBE_API_KEY → poll por liveChatMessages
+[22m[39m[WARN] 2026-12-01T22:41:30.185Z [chat:youtube] innertube no inicializó tenantId=t1 transmissionId=tx1 status=invalid httpStatus=429
+
+[90mstdout[2m | tests/youtubeChatIngester.test.ts[2m > [22m[2myoutubeChatIngester (fetch mockeado)[2m > [22m[2mfallback Data API: innertube bloqueado + YOUTUBE_API_KEY → poll por liveChatMessages
+[22m[39m[INFO] 2026-12-01T22:41:30.187Z [chat:youtube] chat vía Data API v3 tenantId=t1 transmissionId=tx1 videoId=aBc_12-3xYz
+
+ [32m✓[39m tests/youtubeChatIngester.test.ts [2m([22m[2m49 tests[22m[2m)[22m[32m 100[2mms[22m[39m
+[90mstderr[2m | tests/health.test.ts[2m > [22m[2mgetHealthReport — agregación de checks[2m > [22m[2m(4) migraciones no verificables (nulls o probe que tira) → degraded + 200
+[22m[39m[ERROR] 2026-12-01T22:41:32.340Z [Health] No se pudo verificar el estado de migraciones err={ name: 'Error', message: 'sin tabla de migraciones', stack: 'Error: sin tabla de migraciones\n    at Object.getMigrationStatus (C:\\Users\\Asus\\orca\\workspaces\\periodistapp\\pc02-integ-20261201\\tests\\health.test.ts:107:23)\n    at Module.getHealthReport (C:\\Users\\Asus\\orca\\workspaces\\periodistapp\\pc02-integ-20261201\\src\\server\\services\\healthService.ts:117:31)\n    at processTicksAndRejections (node:internal/process/task_queues:104:5)\n    at C:\\Users\\Asus\\orca\\workspaces\\periodistapp\\pc02-integ-20261201\\tests\\health.test.ts:104:26\n    at file:///C:/Users/Asus/orca/workspaces/periodistapp/pc02-integ-20261201/node_modules/@vitest/runner/dist/chunk-hooks.js:752:20' }
+
+[90mstderr[2m | tests/health.test.ts[2m > [22m[2mgetHealthReport — agregación de checks[2m > [22m[2m(5) DB caída → error + 503 + checks dependientes skipped
+[22m[39m[ERROR] 2026-12-01T22:41:32.344Z [Health] DB inalcanzable err={ name: 'Error', message: 'connection refused', stack: 'Error: connection refused\n    at Object.pingDatabase (C:\\Users\\Asus\\orca\\workspaces\\periodistapp\\pc02-integ-20261201\\tests\\health.test.ts:118:23)\n    at Module.getHealthReport (C:\\Users\\Asus\\orca\\workspaces\\periodistapp\\pc02-integ-20261201\\src\\server\\services\\healthService.ts:96:18)\n    at C:\\Users\\Asus\\orca\\workspaces\\periodistapp\\pc02-integ-20261201\\tests\\health.test.ts:115:30\n    at file:///C:/Users/Asus/orca/workspaces/periodistapp/pc02-integ-20261201/node_modules/@vitest/runner/dist/chunk-hooks.js:155:11\n    at file:///C:/Users/Asus/orca/workspaces/periodistapp/pc02-integ-20261201/node_modules/@vitest/runner/dist/chunk-hooks.js:752:26\n    at file:///C:/Users/Asus/orca/workspaces/periodistapp/pc02-integ-20261201/node_modules/@vitest/runner/dist/chunk-hooks.js:1897:20\n    at new Promise (<anonymous>)\n    at runWithTimeout (file:///C:/Users/Asus/orca/workspaces/periodistapp/pc02-integ-20261201/node_modules/@vitest/runner/dist/chunk-hooks.js:1863:10)\n    at runTest (file:///C:/Users/Asus/orca/workspaces/periodistapp/pc02-integ-20261201/node_modules/@vitest/runner/dist/chunk-hooks.js:1574:12)\n    at processTicksAndRejections (node:internal/process/task_queues:104:5)' }
+
+[90mstderr[2m | tests/health.test.ts[2m > [22m[2mgetHealthReport — agregación de checks[2m > [22m[2m(6) la respuesta nunca expone secretos ni connection strings
+[22m[39m[ERROR] 2026-12-01T22:41:32.347Z [Health] DB inalcanzable err={ name: 'Error', message: 'conn refused user:SECRETO@host', stack: 'Error: conn refused user:SECRETO@host\n    at Object.pingDatabase (C:\\Users\\Asus\\orca\\workspaces\\periodistapp\\pc02-integ-20261201\\tests\\health.test.ts:137:31)\n    at Module.getHealthReport (C:\\Users\\Asus\\orca\\workspaces\\periodistapp\\pc02-integ-20261201\\src\\server\\services\\healthService.ts:96:18)\n    at C:\\Users\\Asus\\orca\\workspaces\\periodistapp\\pc02-integ-20261201\\tests\\health.test.ts:141:52\n    at processTicksAndRejections (node:internal/process/task_queues:104:5)\n    at file:///C:/Users/Asus/orca/workspaces/periodistapp/pc02-integ-20261201/node_modules/@vitest/runner/dist/chunk-hooks.js:752:20' }
+
+[90mstderr[2m | tests/health.test.ts[2m > [22m[2mGET /api/health — router con probes inyectadas[2m > [22m[2m(7b) DB caída end-to-end → 503 + error
+[22m[39m[ERROR] 2026-12-01T22:41:32.424Z [Health] DB inalcanzable err={ name: 'Error', message: 'down', stack: 'Error: down\n    at Object.pingDatabase (C:\\Users\\Asus\\orca\\workspaces\\periodistapp\\pc02-integ-20261201\\tests\\health.test.ts:190:23)\n    at getHealthReport (C:\\Users\\Asus\\orca\\workspaces\\periodistapp\\pc02-integ-20261201\\src\\server\\services\\healthService.ts:96:18)\n    at C:\\Users\\Asus\\orca\\workspaces\\periodistapp\\pc02-integ-20261201\\src\\server\\routes\\health.ts:25:24\n    at Layer.handle [as handle_request] (C:\\Users\\Asus\\orca\\workspaces\\periodistapp\\pc02-integ-20261201\\node_modules\\express\\lib\\router\\layer.js:95:5)\n    at next (C:\\Users\\Asus\\orca\\workspaces\\periodistapp\\pc02-integ-20261201\\node_modules\\express\\lib\\router\\route.js:149:13)\n    at Route.dispatch (C:\\Users\\Asus\\orca\\workspaces\\periodistapp\\pc02-integ-20261201\\node_modules\\express\\lib\\router\\route.js:119:3)\n    at Layer.handle [as handle_request] (C:\\Users\\Asus\\orca\\workspaces\\periodistapp\\pc02-integ-20261201\\node_modules\\express\\lib\\router\\layer.js:95:5)\n    at C:\\Users\\Asus\\orca\\workspaces\\periodistapp\\pc02-integ-20261201\\node_modules\\express\\lib\\router\\index.js:284:15\n    at router.process_params (C:\\Users\\Asus\\orca\\workspaces\\periodistapp\\pc02-integ-20261201\\node_modules\\express\\lib\\router\\index.js:346:12)\n    at next (C:\\Users\\Asus\\orca\\workspaces\\periodistapp\\pc02-integ-20261201\\node_modules\\express\\lib\\router\\index.js:280:10)' }
+
+ [32m✓[39m tests/health.test.ts [2m([22m[2m8 tests[22m[2m)[22m[32m 108[2mms[22m[39m
+ [32m✓[39m tests/scheduleRules.test.ts [2m([22m[2m28 tests[22m[2m)[22m[32m 83[2mms[22m[39m
+ [32m✓[39m tests/rrule.test.ts [2m([22m[2m16 tests[22m[2m)[22m[32m 61[2mms[22m[39m
+[90mstderr[2m | tests/articleImage.test.ts[2m > [22m[2mresolveNoteImage[2m > [22m[2masset sin path de imagen usable cae a la siguiente etapa (web)
+[22m[39m[ArticleImage] etapa 'asset' falló: el asset 00000000-0000-4000-8000-0000000000a2 (clip) no expone una imagen usable
+
+[90mstdout[2m | tests/articleImage.test.ts[2m > [22m[2mresolveNoteImage[2m > [22m[2masset sin path de imagen usable cae a la siguiente etapa (web)
+[22m[39m[ArticleImage] imagen web: https://media.example/foto.jpg
+
+[90mstderr[2m | tests/articleImage.test.ts[2m > [22m[2mresolveNoteImage[2m > [22m[2masset con key genérica `path` no resuelve como imagen (aunque exista)
+[22m[39m[ArticleImage] etapa 'asset' falló: el asset 00000000-0000-4000-8000-0000000000a3 (clip) no expone una imagen usable
+
+[90mstdout[2m | tests/articleImage.test.ts[2m > [22m[2mresolveNoteImage[2m > [22m[2masset con key genérica `path` no resuelve como imagen (aunque exista)
+[22m[39m[ArticleImage] imagen web: https://media.example/foto.jpg
+
+[90mstderr[2m | tests/articleImage.test.ts[2m > [22m[2mresolveNoteImage[2m > [22m[2masset cuyo imagePath apunta a bytes no-imagen o a un dir → cae a web
+[22m[39m[ArticleImage] etapa 'asset' falló: el asset 00000000-0000-4000-8000-0000000000a4 (image) no expone una imagen usable
+
+[90mstdout[2m | tests/articleImage.test.ts[2m > [22m[2mresolveNoteImage[2m > [22m[2masset cuyo imagePath apunta a bytes no-imagen o a un dir → cae a web
+[22m[39m[ArticleImage] imagen web: https://media.example/foto.jpg
+
+[90mstderr[2m | tests/articleImage.test.ts[2m > [22m[2mresolveNoteImage[2m > [22m[2mcandidateImageUrls del caller se intentan antes que la búsqueda fresca
+[22m[39m[ArticleImage] etapa 'web' falló: https://media.example/rota.jpg: 404
+
+[90mstdout[2m | tests/articleImage.test.ts[2m > [22m[2mresolveNoteImage[2m > [22m[2mcandidateImageUrls del caller se intentan antes que la búsqueda fresca
+[22m[39m[ArticleImage] imagen web: https://media.example/buena.jpg
+
+[90mstderr[2m | tests/articleImage.test.ts[2m > [22m[2mresolveNoteImage[2m > [22m[2mcandidatas del caller todas rotas → búsqueda fresca aporta otra
+[22m[39m[ArticleImage] etapa 'web' falló: https://x.example/caller.jpg: timeout
+
+[90mstdout[2m | tests/articleImage.test.ts[2m > [22m[2mresolveNoteImage[2m > [22m[2mcandidatas del caller todas rotas → búsqueda fresca aporta otra
+[22m[39m[ArticleImage] imagen web: https://media.example/buscada.jpg
+
+[90mstderr[2m | tests/articleImage.test.ts[2m > [22m[2mresolveNoteImage[2m > [22m[2mcandidateImageUrls se acotan a 5: las sobrantes no se intentan
+[22m[39m[ArticleImage] etapa 'web' falló: https://x.example/c1.jpg: timeout
+
+[90mstderr[2m | tests/articleImage.test.ts[2m > [22m[2mresolveNoteImage[2m > [22m[2mcandidateImageUrls se acotan a 5: las sobrantes no se intentan
+[22m[39m[ArticleImage] etapa 'web' falló: https://x.example/c2.jpg: timeout
+
+[90mstderr[2m | tests/articleImage.test.ts[2m > [22m[2mresolveNoteImage[2m > [22m[2mcandidateImageUrls se acotan a 5: las sobrantes no se intentan
+[22m[39m[ArticleImage] etapa 'web' falló: https://x.example/c3.jpg: timeout
+
+[90mstderr[2m | tests/articleImage.test.ts[2m > [22m[2mresolveNoteImage[2m > [22m[2mcandidateImageUrls se acotan a 5: las sobrantes no se intentan
+[22m[39m[ArticleImage] etapa 'web' falló: https://x.example/c4.jpg: timeout
+
+[90mstderr[2m | tests/articleImage.test.ts[2m > [22m[2mresolveNoteImage[2m > [22m[2mcandidateImageUrls se acotan a 5: las sobrantes no se intentan
+[22m[39m[ArticleImage] etapa 'web' falló: https://x.example/c5.jpg: timeout
+
+[90mstdout[2m | tests/articleImage.test.ts[2m > [22m[2mresolveNoteImage[2m > [22m[2mcandidateImageUrls se acotan a 5: las sobrantes no se intentan
+[22m[39m[ArticleImage] imagen web: https://media.example/buscada.jpg
+
+[90mstderr[2m | tests/articleImage.test.ts[2m > [22m[2mresolveNoteImage[2m > [22m[2mun 200 con bytes que no son imagen rechaza la candidata y sigue a IA
+[22m[39m[ArticleImage] etapa 'web' falló: https://media.example/foto.jpg: los bytes descargados no son una imagen reconocida
+
+[90mstdout[2m | tests/articleImage.test.ts[2m > [22m[2mresolveNoteImage[2m > [22m[2mun 200 con bytes que no son imagen rechaza la candidata y sigue a IA
+[22m[39m[ArticleImage] imagen IA (gemini): C:\Users\Asus\AppData\Local\Temp\f23-img-iNtrzZ\ai_1.png
+
+[90mstderr[2m | tests/articleImage.test.ts[2m > [22m[2mresolveNoteImage[2m > [22m[2mweb falla → IA genera: source=ai con el modelo registrado
+[22m[39m[ArticleImage] etapa 'web' falló: https://media.example/foto.jpg: fetch exploded
+
+[90mstdout[2m | tests/articleImage.test.ts[2m > [22m[2mresolveNoteImage[2m > [22m[2mweb falla → IA genera: source=ai con el modelo registrado
+[22m[39m[ArticleImage] imagen IA (gemini): C:\Users\Asus\AppData\Local\Temp\f23-img-3s5WGO\ai_1.png
+
+[90mstderr[2m | tests/articleImage.test.ts[2m > [22m[2mresolveNoteImage[2m > [22m[2mtodo falla → placeholder honesto: source=placeholder explícito
+[22m[39m[ArticleImage] etapa 'ai' falló: no_provider_configured
+
+[90mstderr[2m | tests/articleImage.test.ts[2m > [22m[2mresolveNoteImage[2m > [22m[2mtodo falla → placeholder honesto: source=placeholder explícito
+[22m[39m[ArticleImage] sin imagen web ni IA — placeholder honesto: C:\Users\Asus\AppData\Local\Temp\f23-img-51jNsl\noteimg_id-1.jpg
+
+[90mstdout[2m | tests/articleImage.test.ts[2m > [22m[2mresolveNoteImage[2m > [22m[2mlos bytes descargados de la web se persisten en outputDir
+[22m[39m[ArticleImage] imagen web: https://media.example/foto.png
+
+[90mstdout[2m | tests/articleImage.test.ts[2m > [22m[2mresolveNoteImage[2m > [22m[2mwebp y gif se persisten con su extensión real (magic bytes)
+[22m[39m[ArticleImage] imagen web: https://x.example/anim.gif
+
+[90mstdout[2m | tests/articleImage.test.ts[2m > [22m[2mresolveNoteImage[2m > [22m[2mwebp y gif se persisten con su extensión real (magic bytes)
+[22m[39m[ArticleImage] imagen web: https://x.example/foto.webp
+
+[90mstderr[2m | tests/articleImage.test.ts[2m > [22m[2mresolveNoteImage — anti-SSRF[2m > [22m[2mURL con IP literal no pública se rechaza sin llamar axiosGet
+[22m[39m[ArticleImage] etapa 'web' falló: http://169.254.169.254/latest/meta.jpg: La URL apunta a una dirección interna o reservada
+
+[90mstdout[2m | tests/articleImage.test.ts[2m > [22m[2mresolveNoteImage — anti-SSRF[2m > [22m[2mURL con IP literal no pública se rechaza sin llamar axiosGet
+[22m[39m[ArticleImage] imagen IA (gemini): C:\Users\Asus\AppData\Local\Temp\f23-img-8Bdx2a\ai_1.png
+
+[90mstderr[2m | tests/articleImage.test.ts[2m > [22m[2mresolveNoteImage — anti-SSRF[2m > [22m[2mhostname que resuelve a RFC1918 se rechaza (dnsLookup fake)
+[22m[39m[ArticleImage] etapa 'web' falló: https://foto.intranet.local/img.jpg: La URL apunta a una dirección interna o reservada
+
+[90mstdout[2m | tests/articleImage.test.ts[2m > [22m[2mresolveNoteImage — anti-SSRF[2m > [22m[2mhostname que resuelve a RFC1918 se rechaza (dnsLookup fake)
+[22m[39m[ArticleImage] imagen IA (gemini): C:\Users\Asus\AppData\Local\Temp\f23-img-xfRSuz\ai_1.png
+
+[90mstderr[2m | tests/articleImage.test.ts[2m > [22m[2mresolveNoteImage — anti-SSRF[2m > [22m[2mredirect a host privado se re-valida y se rechaza
+[22m[39m[ArticleImage] etapa 'web' falló: https://media.example/foto.jpg: La URL apunta a una dirección interna o reservada
+
+[90mstdout[2m | tests/articleImage.test.ts[2m > [22m[2mresolveNoteImage — anti-SSRF[2m > [22m[2mredirect a host privado se re-valida y se rechaza
+[22m[39m[ArticleImage] imagen IA (gemini): C:\Users\Asus\AppData\Local\Temp\f23-img-JP5I2l\ai_1.png
+
+ [32m✓[39m tests/articleImage.test.ts [2m([22m[2m23 tests[22m[2m)[22m[32m 81[2mms[22m[39m
+ [32m✓[39m tests/imageModels.test.ts [2m([22m[2m34 tests[22m[2m)[22m[32m 52[2mms[22m[39m
+ [32m✓[39m tests/onboarding.test.ts [2m([22m[2m23 tests[22m[2m)[22m[32m 55[2mms[22m[39m
+[90mstderr[2m | tests/scraperService.test.ts[2m > [22m[2mscraperService — fetchArticleHtml (anti-SSRF)[2m > [22m[2mrechaza literal privado sin llamar a axios
+[22m[39mError al raspar el artículo: AppError: La URL apunta a una dirección interna o reservada
+    at assertPublicHttpUrl [90m(C:\Users\Asus\orca\workspaces\periodistapp\pc02-integ-20261201\[39msrc\server\lib\publicUrl.ts:193:19[90m)[39m
+    at fetchArticleHtml [90m(C:\Users\Asus\orca\workspaces\periodistapp\pc02-integ-20261201\[39msrc\server\services\scraperService.ts:64:11[90m)[39m
+    at scrapeElComercialArticle [90m(C:\Users\Asus\orca\workspaces\periodistapp\pc02-integ-20261201\[39msrc\server\services\scraperService.ts:102:24[90m)[39m
+    at [90mC:\Users\Asus\orca\workspaces\periodistapp\pc02-integ-20261201\[39mtests\scraperService.test.ts:61:13
+    at [90mfile:///C:/Users/Asus/orca/workspaces/periodistapp/pc02-integ-20261201/[39mnode_modules/[4m@vitest/runner[24m/dist/chunk-hooks.js:155:11
+    at [90mfile:///C:/Users/Asus/orca/workspaces/periodistapp/pc02-integ-20261201/[39mnode_modules/[4m@vitest/runner[24m/dist/chunk-hooks.js:752:26
+    at [90mfile:///C:/Users/Asus/orca/workspaces/periodistapp/pc02-integ-20261201/[39mnode_modules/[4m@vitest/runner[24m/dist/chunk-hooks.js:1897:20
+    at new Promise (<anonymous>)
+    at runWithTimeout [90m(file:///C:/Users/Asus/orca/workspaces/periodistapp/pc02-integ-20261201/[39mnode_modules/[4m@vitest/runner[24m/dist/chunk-hooks.js:1863:10[90m)[39m
+    at runTest [90m(file:///C:/Users/Asus/orca/workspaces/periodistapp/pc02-integ-20261201/[39mnode_modules/[4m@vitest/runner[24m/dist/chunk-hooks.js:1574:12[90m)[39m {
+  statusCode: [33m400[39m,
+  code: [32m'unsafe_url'[39m
+}
+
+[90mstderr[2m | tests/scraperService.test.ts[2m > [22m[2mscraperService — fetchArticleHtml (anti-SSRF)[2m > [22m[2mrechaza host que resuelve a IP privada
+[22m[39mError al raspar el artículo: AppError: La URL apunta a una dirección interna o reservada
+    at assertPublicHttpUrl [90m(C:\Users\Asus\orca\workspaces\periodistapp\pc02-integ-20261201\[39msrc\server\lib\publicUrl.ts:193:19[90m)[39m
+[90m    at processTicksAndRejections (node:internal/process/task_queues:104:5)[39m
+    at fetchArticleHtml [90m(C:\Users\Asus\orca\workspaces\periodistapp\pc02-integ-20261201\[39msrc\server\services\scraperService.ts:64:5[90m)[39m
+    at scrapeElComercialArticle [90m(C:\Users\Asus\orca\workspaces\periodistapp\pc02-integ-20261201\[39msrc\server\services\scraperService.ts:102:18[90m)[39m {
+  statusCode: [33m400[39m,
+  code: [32m'unsafe_url'[39m
+}
+
+[90mstderr[2m | tests/scraperService.test.ts[2m > [22m[2mscraperService — fetchArticleHtml (anti-SSRF)[2m > [22m[2mredirect 301 a IP interna rechaza el hop (la URL original era pública)
+[22m[39mError al raspar el artículo: AppError: La URL apunta a una dirección interna o reservada
+    at assertPublicHttpUrl [90m(C:\Users\Asus\orca\workspaces\periodistapp\pc02-integ-20261201\[39msrc\server\lib\publicUrl.ts:193:19[90m)[39m
+    at fetchArticleHtml [90m(C:\Users\Asus\orca\workspaces\periodistapp\pc02-integ-20261201\[39msrc\server\services\scraperService.ts:64:11[90m)[39m
+[90m    at processTicksAndRejections (node:internal/process/task_queues:104:5)[39m
+    at scrapeElComercialArticle [90m(C:\Users\Asus\orca\workspaces\periodistapp\pc02-integ-20261201\[39msrc\server\services\scraperService.ts:102:18[90m)[39m
+    at [90mC:\Users\Asus\orca\workspaces\periodistapp\pc02-integ-20261201\[39mtests\scraperService.test.ts:92:9
+    at [90mfile:///C:/Users/Asus/orca/workspaces/periodistapp/pc02-integ-20261201/[39mnode_modules/[4m@vitest/runner[24m/dist/chunk-hooks.js:752:20 {
+  statusCode: [33m400[39m,
+  code: [32m'unsafe_url'[39m
+}
+
+[90mstdout[2m | tests/scraperService.test.ts[2m > [22m[2mscraperService — fetchArticleHtml (anti-SSRF)[2m > [22m[2mconfig de axios endurecido: maxRedirects 0, body acotado, responseType text
+[22m[39m[Scraper] Fallback extraction: "La nota de prueba..." (70 chars)
+
+[90mstdout[2m | tests/scraperService.test.ts[2m > [22m[2mscraperService — fetchArticleHtml (anti-SSRF)[2m > [22m[2mredirect público → público sigue la cadena y devuelve el HTML final
+[22m[39m[Scraper] Fallback extraction: "La nota de prueba..." (70 chars)
+
+ [32m✓[39m tests/scraperService.test.ts [2m([22m[2m5 tests[22m[2m)[22m[32m 58[2mms[22m[39m
+ [32m✓[39m tests/streamSourceResolver.test.ts [2m([22m[2m17 tests[22m[2m)[22m[32m 25[2mms[22m[39m
+ [32m✓[39m tests/s3BackupStorage.test.ts [2m([22m[2m8 tests[22m[2m)[22m[32m 27[2mms[22m[39m
+ [32m✓[39m tests/publicUrl.test.ts [2m([22m[2m63 tests[22m[2m)[22m[32m 67[2mms[22m[39m
+ [32m✓[39m tests/chatSpikeService.test.ts [2m([22m[2m24 tests[22m[2m)[22m[32m 46[2mms[22m[39m
+ [32m✓[39m tests/personIdentity.test.ts [2m([22m[2m15 tests[22m[2m)[22m[32m 34[2mms[22m[39m
+ [32m✓[39m tests/analysisProviders.test.ts [2m([22m[2m22 tests[22m[2m)[22m[32m 31[2mms[22m[39m
+ [32m✓[39m tests/liveChat.test.ts [2m([22m[2m8 tests[22m[2m)[22m[32m 31[2mms[22m[39m
+ [32m✓[39m tests/editorial-resolution.test.ts [2m([22m[2m26 tests[22m[2m)[22m[32m 25[2mms[22m[39m
+ [32m✓[39m tests/transmissionStateMachine.test.ts [2m([22m[2m73 tests[22m[2m)[22m[32m 21[2mms[22m[39m
+ [32m✓[39m tests/workerConcurrency.test.ts [2m([22m[2m13 tests[22m[2m)[22m[32m 26[2mms[22m[39m
+ [32m✓[39m tests/clipRenderQueue.test.ts [2m([22m[2m17 tests[22m[2m)[22m[32m 28[2mms[22m[39m
+[90mstderr[2m | tests/editorial-prompts.test.ts[2m > [22m[2mresolveEditorialPromptContext[2m > [22m[2mstore que falla ⇒ contexto vacío (degradación, no throw)
+[22m[39m[Editorial] No se pudo resolver la linea editorial (se genera sin ella): db caido
+
+[90mstderr[2m | tests/editorial-prompts.test.ts[2m > [22m[2mprogramBelongsToTenant[2m > [22m[2mstore que falla ⇒ false (no se puede probar pertenencia)
+[22m[39m[Editorial] Error validando el programa del request: db caido
+
+ [32m✓[39m tests/editorial-prompts.test.ts [2m([22m[2m24 tests[22m[2m)[22m[32m 24[2mms[22m[39m
+[90mstderr[2m | tests/topicAnalysisService.test.ts[2m > [22m[2manalyzeTopicSegments — regla de 2 fases[2m > [22m[2mh2) error del provider → resultado degradado sin throw
+[22m[39m[TopicAnalysis] analyze falló: provider caído
+
+ [32m✓[39m tests/topicAnalysisService.test.ts [2m([22m[2m10 tests[22m[2m)[22m[32m 24[2mms[22m[39m
+ [32m✓[39m tests/face-enrollment.test.ts [2m([22m[2m14 tests[22m[2m)[22m[32m 24[2mms[22m[39m
+ [32m✓[39m tests/emailTemplates.test.ts [2m([22m[2m21 tests[22m[2m)[22m[32m 19[2mms[22m[39m
+ [32m✓[39m tests/dossier-transmission.test.ts [2m([22m[2m15 tests[22m[2m)[22m[32m 18[2mms[22m[39m
+[90mstdout[2m | tests/planSeeds.test.ts[2m > [22m[2mseedPlans — catálogo real de planes (idempotente)[2m > [22m[2m(1) primer run inserta los 5 planes reales del producto
+[22m[39m[Seed] Planes: insertados=[trial, creator, media, network, enterprise] completados=[]
+
+[90mstdout[2m | tests/planSeeds.test.ts[2m > [22m[2mseedPlans — catálogo real de planes (idempotente)[2m > [22m[2m(2) re-run: inserta 0, completa 0, no duplica
+[22m[39m[Seed] Planes: insertados=[trial, creator, media, network, enterprise] completados=[]
+
+[90mstdout[2m | tests/planSeeds.test.ts[2m > [22m[2mseedPlans — catálogo real de planes (idempotente)[2m > [22m[2m(3) plan existente: completa NULLs y nunca pisa precios/límites manuales
+[22m[39m[Seed] Planes: insertados=[trial, media, network, enterprise] completados=[creator]
+
+[90mstdout[2m | tests/planSeeds.test.ts[2m > [22m[2mseedPlans — catálogo real de planes (idempotente)[2m > [22m[2m(4) repara un trial que quedó isActive=true a mano
+[22m[39m[Seed] Planes: insertados=[creator, media, network, enterprise] completados=[trial]
+
+ [32m✓[39m tests/planSeeds.test.ts [2m([22m[2m5 tests[22m[2m)[22m[32m 21[2mms[22m[39m
+ [32m✓[39m tests/demoData.test.ts [2m([22m[2m5 tests[22m[2m)[22m[32m 18[2mms[22m[39m
+ [32m✓[39m tests/streamSources.test.ts [2m([22m[2m15 tests[22m[2m)[22m[32m 16[2mms[22m[39m
+ [32m✓[39m tests/liveAlerts.test.ts [2m([22m[2m5 tests[22m[2m)[22m[32m 18[2mms[22m[39m
+[90mstderr[2m | tests/extractInsights.test.ts[2m > [22m[2mextractInsights[2m > [22m[2mprovider caído → Insights vacío degradado, sin throw
+[22m[39m[TopicAnalysis] extractInsights falló: timeout del provider
+
+ [32m✓[39m tests/extractInsights.test.ts [2m([22m[2m5 tests[22m[2m)[22m[32m 16[2mms[22m[39m
+ [32m✓[39m tests/attributedQuotes.test.ts [2m([22m[2m9 tests[22m[2m)[22m[32m 16[2mms[22m[39m
+ [32m✓[39m tests/transmissionSegments.test.ts [2m([22m[2m5 tests[22m[2m)[22m[32m 12[2mms[22m[39m
+ [32m✓[39m tests/errors.test.ts [2m([22m[2m9 tests[22m[2m)[22m[32m 9[2mms[22m[39m
+ [32m✓[39m tests/programService.test.ts [2m([22m[2m9 tests[22m[2m)[22m[32m 10[2mms[22m[39m
+ [32m✓[39m tests/useApi-error.test.ts [2m([22m[2m4 tests[22m[2m)[22m[32m 7[2mms[22m[39m
+
+[31m⎯⎯⎯⎯⎯⎯[39m[1m[41m Failed Suites 1 [49m[22m[31m⎯⎯⎯⎯⎯⎯⎯[39m
+
+[41m[1m FAIL [22m[49m tests/transmissionService.test.ts[2m [ tests/transmissionService.test.ts ][22m
+[31m[1mError[22m: Cannot find package '@electric-sql/pglite' imported from 'C:/Users/Asus/orca/workspaces/periodistapp/pc02-integ-20261201/tests/transmissionService.test.ts'[39m
+[36m [2m❯[22m tests/transmissionService.test.ts:[2m23:1[22m[39m
+    [90m 21| [39m */[39m
+    [90m 22| [39m[35mimport[39m { describe[33m,[39m expect[33m,[39m it[33m,[39m vi } [35mfrom[39m [32m'vitest'[39m[33m;[39m
+    [90m 23| [39m[35mimport[39m { [33mPGlite[39m } [35mfrom[39m [32m'@electric-sql/pglite'[39m[33m;[39m
+    [90m   | [39m[31m^[39m
+    [90m 24| [39m[35mimport[39m { drizzle } [35mfrom[39m [32m'drizzle-orm/pglite'[39m[33m;[39m
+    [90m 25| [39m[35mimport[39m { eq [35mas[39m pg_eq } [35mfrom[39m [32m'drizzle-orm'[39m[33m;[39m
+
+[31m[1mCaused by: Error[22m: Failed to load url @electric-sql/pglite (resolved id: @electric-sql/pglite) in C:/Users/Asus/orca/workspaces/periodistapp/pc02-integ-20261201/tests/transmissionService.test.ts. Does the file exist?[39m
+[90m [2m❯[22m loadAndTransform node_modules/vite/dist/node/chunks/dep-D4NMHUTW.js:[2m35729:17[22m[39m
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/8]⎯[22m[39m
+
+
+[31m⎯⎯⎯⎯⎯⎯⎯[39m[1m[41m Failed Tests 7 [49m[22m[31m⎯⎯⎯⎯⎯⎯⎯[39m
+
+[41m[1m FAIL [22m[49m tests/layout-drawer.test.tsx[2m > [22mLayout — drawer de navegación (<lg)[2m > [22mel sidebar arranca cerrado (fuera de pantalla)
+[41m[1m FAIL [22m[49m tests/layout-drawer.test.tsx[2m > [22mLayout — drawer de navegación (<lg)[2m > [22mel breakpoint del drawer es lg: el sidebar vuelve al flujo en lg, no en md
+[41m[1m FAIL [22m[49m tests/layout-drawer.test.tsx[2m > [22mLayout — drawer de navegación (<lg)[2m > [22mhamburger abre el drawer y muestra el backdrop
+[41m[1m FAIL [22m[49m tests/layout-drawer.test.tsx[2m > [22mLayout — drawer de navegación (<lg)[2m > [22mclick en el backdrop cierra el drawer
+[41m[1m FAIL [22m[49m tests/layout-drawer.test.tsx[2m > [22mLayout — drawer de navegación (<lg)[2m > [22mEscape cierra el drawer
+[41m[1m FAIL [22m[49m tests/layout-drawer.test.tsx[2m > [22mLayout — drawer de navegación (<lg)[2m > [22mel botón de cierre interno cierra el drawer y tiene target ≥44px
+[41m[1m FAIL [22m[49m tests/layout-drawer.test.tsx[2m > [22mLayout — drawer de navegación (<lg)[2m > [22mel hamburger mide ≥44px (w-11 h-11)
+[31m[1mTypeError[22m: Cannot read properties of undefined (reading 'getItem')[39m
+[36m [2m❯[22m src/client/components/Layout.tsx:[2m53:45[22m[39m
+    [90m 51| [39m
+    [90m 52| [39m  [34museEffect[39m(() [33m=>[39m {
+    [90m 53| [39m    const storedTheme = window.localStorage.getItem('periodistapp-them…
+    [90m   | [39m                                            [31m^[39m
+    [90m 54| [39m    const prefersDark = window.matchMedia('(prefers-color-scheme: dark…
+    [90m 55| [39m    const nextIsDark = storedTheme ? storedTheme === 'dark' : prefersD…
+[90m [2m❯[22m Object.react_stack_bottom_frame node_modules/react-dom/cjs/react-dom-client.development.js:[2m25989:20[22m[39m
+[90m [2m❯[22m runWithFiberInDEV node_modules/react-dom/cjs/react-dom-client.development.js:[2m874:13[22m[39m
+[90m [2m❯[22m commitHookEffectListMount node_modules/react-dom/cjs/react-dom-client.development.js:[2m13249:29[22m[39m
+[90m [2m❯[22m commitHookPassiveMountEffects node_modules/react-dom/cjs/react-dom-client.development.js:[2m13336:11[22m[39m
+[90m [2m❯[22m commitPassiveMountOnFiber node_modules/react-dom/cjs/react-dom-client.development.js:[2m15484:13[22m[39m
+[90m [2m❯[22m recursivelyTraversePassiveMountEffects node_modules/react-dom/cjs/react-dom-client.development.js:[2m15439:11[22m[39m
+[90m [2m❯[22m commitPassiveMountOnFiber node_modules/react-dom/cjs/react-dom-client.development.js:[2m15718:11[22m[39m
+[90m [2m❯[22m recursivelyTraversePassiveMountEffects node_modules/react-dom/cjs/react-dom-client.development.js:[2m15439:11[22m[39m
+[90m [2m❯[22m commitPassiveMountOnFiber node_modules/react-dom/cjs/react-dom-client.development.js:[2m15718:11[22m[39m
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/8]⎯[22m[39m
+
+
+[2m Test Files [22m [1m[31m2 failed[39m[22m[2m | [22m[1m[32m72 passed[39m[22m[90m (74)[39m
+[2m      Tests [22m [1m[31m7 failed[39m[22m[2m | [22m[1m[32m1498 passed[39m[22m[90m (1505)[39m
+[2m   Start at [22m 19:39:20
+[2m   Duration [22m 216.27s[2m (transform 11.24s, setup 0ms, collect 128.81s, tests 18.29s, environment 7.03s, prepare 19.38s)[22m
