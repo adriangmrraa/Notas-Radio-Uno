@@ -20,8 +20,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import {
-    AlertTriangle, Bookmark, Circle, Loader2, Radio, Scissors,
-    Square, WifiOff,
+    AlertTriangle, Bookmark, Circle, Clapperboard, Loader2, Radio,
+    Scissors, Square, WifiOff,
 } from 'lucide-react';
 import { useApi } from '../hooks/useApi';
 import { useAsyncData } from '../hooks/useAsyncData';
@@ -341,6 +341,11 @@ function LiveRoom({ transmissionId }: { transmissionId: string }) {
 
     const status = room?.transmission.status ?? 'scheduled';
     const isLive = status === 'live';
+    // VODs / transmisiones terminadas: el mark manual no aplica (no hay
+    // "ahora"), pero sí generar clips en lote desde los momentos detectados.
+    const canGenClips =
+        !isLive &&
+        (status === 'done' || status === 'processing' || status === 'error');
 
     // Refresco del reloj: posición actual del eje temporal (para el badge
     // "al aire hace mm:ss" y el ancla del mark).
@@ -358,7 +363,7 @@ function LiveRoom({ transmissionId }: { transmissionId: string }) {
     // transmission:subscribe/unsubscribe al room de esta transmisión.
     const loadRef = useRef(load);
     loadRef.current = load;
-    useTransmissionEvents(
+    const { socket } = useTransmissionEvents(
         useMemo(
             () => ({
                 onStatus: (p) => {
@@ -372,6 +377,19 @@ function LiveRoom({ transmissionId }: { transmissionId: string }) {
         ),
         transmissionId,
     );
+
+    // El worker de clips emite clip:render:* al room del tenant — la sala
+    // refetchea para reflejar cut → reframe → subtitles → motion sin polling.
+    useEffect(() => {
+        if (!socket) return;
+        const onClipEvent = () => loadRef.current();
+        socket.on('clip:render:done', onClipEvent);
+        socket.on('clip:render:error', onClipEvent);
+        return () => {
+            socket.off('clip:render:done', onClipEvent);
+            socket.off('clip:render:error', onClipEvent);
+        };
+    }, [socket]);
 
     // Polling de respaldo mientras hay señal: si un evento se pierde (caída
     // de socket, race del emit), la sala igual se actualiza cada 10s.
@@ -413,6 +431,37 @@ function LiveRoom({ transmissionId }: { transmissionId: string }) {
             });
         } finally {
             setMarking(null);
+        }
+    };
+
+    const [genBusy, setGenBusy] = useState(false);
+
+    const doGenerateClips = async () => {
+        setGenBusy(true);
+        try {
+            const res = await fetchApi<{ enqueued: number; skipped: number }>(
+                `/transmissions/${transmissionId}/generate-clips`,
+                { method: 'POST', body: {} },
+            );
+            toast({
+                title:
+                    res.enqueued > 0
+                        ? 'Clips encolados'
+                        : 'Sin momentos elegibles',
+                description:
+                    res.enqueued > 0
+                        ? `${res.enqueued} clip(s) en generación — la sala se actualiza sola.`
+                        : 'No hay momentos detectados con score suficiente.',
+            });
+            await load();
+        } catch (err: any) {
+            toast({
+                title: 'No se pudieron generar los clips',
+                description: err.message || 'Error inesperado',
+                variant: 'destructive',
+            });
+        } finally {
+            setGenBusy(false);
         }
     };
 
@@ -459,9 +508,6 @@ function LiveRoom({ transmissionId }: { transmissionId: string }) {
 
     const tx = room.transmission;
     const title = tx.programName ?? 'Transmisión en vivo';
-    const markDisabledReason = isLive
-        ? undefined
-        : 'El mark manual sólo está disponible con la transmisión en vivo';
 
     return (
         <div className="p-4 md:p-8 space-y-4">
@@ -482,28 +528,44 @@ function LiveRoom({ transmissionId }: { transmissionId: string }) {
                 )}
 
                 <div className="ml-auto flex items-center gap-2">
-                    <button
-                        className="btn-primary min-h-11 inline-flex items-center gap-2"
-                        disabled={!isLive || marking !== null}
-                        title={markDisabledReason}
-                        onClick={() => doMark('clip')}
-                    >
-                        {marking === 'clip' ? (
-                            <Loader2 className="w-4 h-4 animate-spin" />
-                        ) : (
-                            <Scissors className="w-4 h-4" />
-                        )}
-                        Generar clip ahora
-                    </button>
-                    <button
-                        className="btn-secondary min-h-11 inline-flex items-center gap-2"
-                        disabled={!isLive || marking !== null}
-                        title={markDisabledReason}
-                        onClick={() => setNoteOpen((v) => !v)}
-                    >
-                        <Bookmark className="w-4 h-4" />
-                        Generar nota
-                    </button>
+                    {isLive ? (
+                        <>
+                            <button
+                                className="btn-primary min-h-11 inline-flex items-center gap-2"
+                                disabled={marking !== null}
+                                onClick={() => doMark('clip')}
+                            >
+                                {marking === 'clip' ? (
+                                    <Loader2 className="w-4 h-4 animate-spin" />
+                                ) : (
+                                    <Scissors className="w-4 h-4" />
+                                )}
+                                Generar clip ahora
+                            </button>
+                            <button
+                                className="btn-secondary min-h-11 inline-flex items-center gap-2"
+                                disabled={marking !== null}
+                                onClick={() => setNoteOpen((v) => !v)}
+                            >
+                                <Bookmark className="w-4 h-4" />
+                                Generar nota
+                            </button>
+                        </>
+                    ) : canGenClips ? (
+                        <button
+                            className="btn-primary min-h-11 inline-flex items-center gap-2"
+                            disabled={genBusy}
+                            title="Genera clips verticales desde los momentos detectados por el análisis"
+                            onClick={doGenerateClips}
+                        >
+                            {genBusy ? (
+                                <Loader2 className="w-4 h-4 animate-spin" />
+                            ) : (
+                                <Clapperboard className="w-4 h-4" />
+                            )}
+                            Generar clips
+                        </button>
+                    ) : null}
                     {isLive && (
                         <button
                             className="btn-danger min-h-11 inline-flex items-center gap-2"
