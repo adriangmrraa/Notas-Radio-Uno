@@ -228,5 +228,13 @@ PGlite). Fuente del texto/puntaje: la tarjeta del kanban.
   scheduler: catch-up en primer tick, respeta intervalo, error aislado no
   corta las fases siguientes, `stopTransmissionScheduler` resetea el
   estado.
-- [ ] PI-06 Checklist go-live: seeds de planes, datos demo, health checks, runbook de incidentes [3]
+- [x] PI-06 Checklist go-live: seeds de planes, datos demo, health checks, runbook de incidentes [3]
+
+  **Commits (branch `pi-06-golive-checklist`):**
+  - `b7607b4` `feat(health): real status report at /api/health (PI-06)`
+  - `abc8c9c` `feat(seeds): idempotent multi-tenant demo dataset (PI-06)`
+  - `360ff6c` `test(seeds): deterministic idempotency coverage for plan/addon seeds (PI-06)`
+  - `9ecbafd` `docs(operations): incident runbook for go-live (PI-06)`
+  — mergeado a master vía `integ-pi06` el 13 nov; checkbox marcado en la
+  sesión de housekeeping posterior al merge (el código ya estaba verde).
 - [ ] PI-07 Piloto controlado: 1 canal real transmitiendo 1 semana, métricas de éxito [5]
