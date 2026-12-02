@@ -72,7 +72,7 @@
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import type { Server } from 'socket.io';
-import { and, asc, count, eq, inArray, isNotNull, isNull, lte } from 'drizzle-orm';
+import { and, asc, count, eq, inArray, isNotNull, isNull, lte, ne } from 'drizzle-orm';
 
 import { db, type Database } from '../db/index.js';
 import { plans, subscriptions } from '../db/schema/billing.js';
@@ -530,7 +530,15 @@ export function createDrizzleSchedulerStore(
           streamRecordings,
           eq(streamRecordings.transmissionId, transmissions.id),
         )
-        .where(inArray(transmissions.status, [...STALE_RUN_STATUSES]));
+        // vod_upload queda fuera: su 'processing' es análisis post-ingesta
+        // (lo maneja ingestUrlService.resumeStuckVodAnalyses), no una captura
+        // que reconciliar — marcarla 'done' acá abortaría el resume.
+        .where(
+          and(
+            inArray(transmissions.status, [...STALE_RUN_STATUSES]),
+            ne(transmissions.source, 'vod_upload'),
+          ),
+        );
       return rows.map((r) => ({
         ...r.run,
         recordingStatus: r.recordingStatus ?? null,

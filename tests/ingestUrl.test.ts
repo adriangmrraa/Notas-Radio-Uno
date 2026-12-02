@@ -48,6 +48,7 @@ function makeDeps(overrides: Record<string, unknown> = {}) {
     analyze: vi.fn(async (t: string, id: string) => {
       calls.analyze.push([t, id]);
     }),
+    findExistingLive: vi.fn(async () => null),
     ...overrides,
   };
   return { deps, calls };
@@ -92,6 +93,26 @@ describe('ingestFromUrl — enrutado', () => {
       expect.objectContaining({ streamUrl: 'https://youtube.com/watch?v=LIVE123', programId: 'p1' }),
     ]);
     expect(calls.ingestVod).toHaveLength(0);
+  });
+
+  it('live ya abierto para la misma URL → dedupe, no crea otra corrida', async () => {
+    const { deps, calls } = makeDeps({
+      detectLive: vi.fn(async () => ({
+        found: true,
+        liveUrl: 'https://youtube.com/watch?v=LIVE123',
+        title: 'Programa en vivo',
+        platform: 'youtube',
+        error: null,
+      })),
+      findExistingLive: vi.fn(async () => fakeTx),
+    });
+    const res = await ingestFromUrl(
+      { tenantId: TENANT, url: 'https://youtube.com/@canal/live' },
+      deps as never,
+    );
+    expect(res.mode).toBe('live');
+    expect(res.transmission).toBe(fakeTx);
+    expect(calls.startLive).toHaveLength(0);
   });
 
   it('YouTube VOD (watch?v=) sin live → yt-dlp + vod ingest + análisis', async () => {

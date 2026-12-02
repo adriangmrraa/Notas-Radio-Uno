@@ -28,9 +28,10 @@ import os from 'os';
 import path from 'path';
 import type { Server } from 'socket.io';
 
-import { eq } from 'drizzle-orm';
+import { and, eq, inArray } from 'drizzle-orm';
 import { db } from '../db/index.js';
 import { transmissions } from '../db/schema/transmissions.js';
+import { transcriptSegments } from '../db/schema/live.js';
 import { detectStreamSource, isHttpUrl } from '../lib/streamSources.js';
 import { findBinary } from '../lib/binaries.js';
 import { AppError } from '../lib/errors.js';
@@ -90,6 +91,10 @@ export interface IngestUrlDeps {
   downloadDirect?: typeof downloadVodToTemp;
   ingestVod?: typeof ingestVodUpload;
   analyze?: (tenantId: string, transmissionId: string) => Promise<unknown>;
+  findExistingLive?: (
+    tenantId: string,
+    url: string,
+  ) => Promise<TransmissionRow | null>;
 }
 
 // ─── Helpers ────────────────────────────────────────────────────────────────
@@ -127,6 +132,7 @@ async function downloadPlatformToTemp(
         '--merge-output-format', 'mp4',
         '--max-filesize', '4G',
         '--no-playlist',
+        '--no-part',
         '-o', outTemplate,
         url,
       ],
@@ -140,24 +146,159 @@ async function downloadPlatformToTemp(
     );
   }
 
-  const produced = (await fs.readdir(VOD_URL_TMP_DIR))
-    .filter((f) => f.startsWith(prefix))
-    .map((f) => path.join(VOD_URL_TMP_DIR, f));
-  if (produced.length === 0) {
+  // Puede quedar más de un archivo (video + thumbnail/serie) — el video es
+  // el más pesado; stat real, no el largo del nombre.
+  const candidates = await Promise.all(
+    (await fs.readdir(VOD_URL_TMP_DIR))
+      .filter((f) => f.startsWith(prefix))
+      .map(async (f) => {
+        const p = path.join(VOD_URL_TMP_DIR, f);
+        try {
+          return { p, size: (await fs.stat(p)).size };
+        } catch {
+          return null;
+        }
+      }),
+  );
+  const best = candidates
+    .filter((c): c is { p: string; size: number } => c !== null)
+    .sort((a, b) => b.size - a.size)[0];
+  if (!best || best.size === 0) {
     throw new AppError('yt-dlp terminó pero no produjo archivo', 502);
   }
-  const filePath = produced.sort((a, b) => b.length - a.length)[0];
-  const bytes = (await fs.stat(filePath)).size;
-  return { filePath, bytes, fileName: path.basename(filePath) };
+  return { filePath: best.p, bytes: best.size, fileName: path.basename(best.p) };
 }
 
 // ─── Análisis post-ingesta (VOD) ─────────────────────────────────────────────
 
 let ioRef: Server | null = null;
+let runtimeInitialized = false;
 
 /** Registra el io para emitir progreso del análisis VOD (init en index.ts). */
 export function initIngestUrlRuntime(io: Server): void {
   ioRef = io;
+  if (runtimeInitialized) return;
+  runtimeInitialized = true;
+  // Housekeeping: temporales de descargas viejas (>24h) — cubre crashes.
+  void sweepVodUrlTmp().catch(() => {});
+  // Recovery: VODs que quedaron 'processing' por un restart a mitad de
+  // análisis — se re-encolan sólo si nunca escribieron transcript (si no,
+  // re-correr duplicaría segmentos; se marcan 'done' directamente).
+  void resumeStuckVodAnalyses().catch((err) =>
+    console.error('[IngestUrl] resume de VODs falló:', err),
+  );
+}
+
+const VOD_URL_TMP_MAX_AGE_MS = 24 * 60 * 60 * 1000;
+
+async function sweepVodUrlTmp(): Promise<void> {
+  const entries = await fs.readdir(VOD_URL_TMP_DIR).catch(() => [] as string[]);
+  const now = Date.now();
+  await Promise.all(
+    entries.map(async (f) => {
+      const p = path.join(VOD_URL_TMP_DIR, f);
+      try {
+        const st = await fs.stat(p);
+        if (now - st.mtimeMs > VOD_URL_TMP_MAX_AGE_MS) {
+          await fs.rm(p, { force: true, recursive: true });
+        }
+      } catch { /* archivo ya inexistente */ }
+    }),
+  );
+}
+
+const OPEN_LIVE_STATUSES = ['waiting', 'live', 'processing'] as const;
+
+/**
+ * Dedupe: si ya hay una corrida abierta para la misma URL, devolverla en
+ * vez de crear otra (doble click / re-pegar el mismo link).
+ */
+async function findOpenLiveByUrl(
+  tenantId: string,
+  url: string,
+): Promise<TransmissionRow | null> {
+  const rows = await db
+    .select()
+    .from(transmissions)
+    .where(
+      and(
+        eq(transmissions.tenantId, tenantId),
+        inArray(transmissions.status, [...OPEN_LIVE_STATUSES]),
+        inArray(transmissions.streamUrl, [url]),
+      ),
+    )
+    .limit(1);
+  return (rows[0] as TransmissionRow | undefined) ?? null;
+}
+
+async function setVodStatus(
+  tenantId: string,
+  transmissionId: string,
+  status: 'done' | 'error',
+  errorMessage?: string,
+): Promise<void> {
+  await db
+    .update(transmissions)
+    .set({
+      status,
+      ...(errorMessage ? { errorMessage: errorMessage.slice(0, 500) } : {}),
+      ...(status === 'done' ? { endedAt: new Date() } : {}),
+    })
+    .where(
+      and(
+        eq(transmissions.id, transmissionId),
+        eq(transmissions.tenantId, tenantId),
+        // No pisar estados que ya no sean 'processing' (cancelación manual,
+        // reconcile del scheduler, etc.).
+        eq(transmissions.status, 'processing'),
+      ),
+    );
+}
+
+/** Re-encola el análisis de VODs huérfanos tras un restart. Devuelve cuántos. */
+export async function resumeStuckVodAnalyses(): Promise<number> {
+  // Sólo el proceso que corre workers ('all' | 'worker') — en un split
+  // api/worker el resume lo hace el worker, no la API.
+  const role = process.env.PROCESS_ROLE ?? 'all';
+  if (role === 'api') return 0;
+
+  const stuck = await db
+    .select({ id: transmissions.id, tenantId: transmissions.tenantId })
+    .from(transmissions)
+    .where(
+      and(
+        eq(transmissions.source, 'vod_upload'),
+        eq(transmissions.status, 'processing'),
+      ),
+    )
+    .limit(50);
+
+  let resumed = 0;
+  for (const tx of stuck) {
+    try {
+      // ¿Ya escribió algo? transcript_segments es lo primero que persiste
+      // processRecordingSegment — si hay filas, un re-run duplicaría datos.
+      const existing = await db
+        .select({ id: transcriptSegments.id })
+        .from(transcriptSegments)
+        .where(eq(transcriptSegments.transmissionId, tx.id))
+        .limit(1);
+      if (existing.length > 0) {
+        // Análisis parcialmente avanzado antes del crash — marcar done para
+        // no dejar la corrida colgada en 'processing' para siempre.
+        await setVodStatus(tx.tenantId, tx.id, 'done');
+        continue;
+      }
+      resumed++;
+      void analyzeVodTransmission(tx.tenantId, tx.id).catch(() => {});
+    } catch (err) {
+      console.error(`[IngestUrl] resume ${tx.id} falló:`, err);
+    }
+  }
+  if (resumed > 0) {
+    console.log(`[IngestUrl] ${resumed} análisis VOD re-encolados tras restart`);
+  }
+  return resumed;
 }
 
 function emitToTenantRooms(event: string, payload: unknown, tenantId: string, transmissionId: string): void {
@@ -180,6 +321,11 @@ export async function analyzeVodTransmission(
       tenantId,
       transmissionId,
     })) as { segmentsProcessed?: number; segmentsFailed?: number };
+    // Cierra la corrida: sin esto quedaba 'processing' para siempre (y el
+    // scheduler la contaba como slot activo hasta el próximo restart).
+    await setVodStatus(tenantId, transmissionId, 'done').catch((err) =>
+      console.error('[IngestUrl] no se pudo marcar done:', err),
+    );
     const [row] = await db
       .select()
       .from(transmissions)
@@ -200,16 +346,17 @@ export async function analyzeVodTransmission(
       transmissionId,
     );
   } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
     console.error(
       `[IngestUrl] análisis VOD ${transmissionId} falló:`,
-      err instanceof Error ? err.message : err,
+      message,
+    );
+    await setVodStatus(tenantId, transmissionId, 'error', message).catch(
+      () => {},
     );
     emitToTenantRooms(
       'transmission:analysis:error',
-      {
-        transmissionId,
-        error: err instanceof Error ? err.message : String(err),
-      },
+      { transmissionId, error: message },
       tenantId,
       transmissionId,
     );
@@ -248,6 +395,7 @@ export async function ingestFromUrl(
   const analyze =
     deps.analyze ??
     ((t: string, id: string) => analyzeVodTransmission(t, id));
+  const findExistingLive = deps.findExistingLive ?? findOpenLiveByUrl;
 
   const vodIngest = async (
     filePath: string,
@@ -275,6 +423,16 @@ export async function ingestFromUrl(
   if (PLATFORM_KINDS.has(source.kind)) {
     const probe = await detectLive(url);
     if (probe.found && probe.liveUrl) {
+      // Dedupe: misma URL ya tiene una corrida abierta → devolverla.
+      const existing = await findExistingLive(input.tenantId, probe.liveUrl);
+      if (existing) {
+        return {
+          mode: 'live',
+          transmission: existing,
+          streamUrl: probe.liveUrl,
+          title: probe.title,
+        };
+      }
       const live = await startLive({
         tenantId: input.tenantId,
         streamUrl: probe.liveUrl,
@@ -307,7 +465,10 @@ export async function ingestFromUrl(
 
   // ── URL directa: archivo de video ⇒ VOD; stream ⇒ live ──
   if (VIDEO_FILE_RE.test(url)) {
-    const dl = await downloadDirect(url, { maxBytes: VOD_URL_MAX_BYTES });
+    const dl = await downloadDirect(url, {
+      maxBytes: VOD_URL_MAX_BYTES,
+      timeoutMs: YTDLP_TIMEOUT_MS, // 30 min — archivos grandes por HTTP
+    });
     try {
       return await vodIngest(dl.filePath, dl.bytes, dl.fileName);
     } finally {
@@ -316,6 +477,10 @@ export async function ingestFromUrl(
   }
 
   // Stream genérico (hls/u otro) → live capture.
+  const existingGeneric = await findExistingLive(input.tenantId, url);
+  if (existingGeneric) {
+    return { mode: 'live', transmission: existingGeneric, streamUrl: url };
+  }
   const live = await startLive({
     tenantId: input.tenantId,
     streamUrl: url,

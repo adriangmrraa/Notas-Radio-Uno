@@ -112,6 +112,12 @@ try {
 const app = express();
 app.set("trust proxy", 1);
 const httpServer = http.createServer(app);
+// Ingesta larga: POST /transmissions/vod-upload (hasta 4 GiB) y
+// /transmissions/ingest-url (yt-dlp/download directo, hasta 30 min) superan
+// el requestTimeout default de Node (300s) — sin esto el server corta la
+// descarga a mitad de camino.
+httpServer.requestTimeout = 0;
+httpServer.headersTimeout = 120_000;
 const io = new Server(httpServer, {
   cors: {
     // Mismo criterio que la API: orígenes explícitos en producción.

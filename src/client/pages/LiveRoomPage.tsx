@@ -219,6 +219,22 @@ function TransmissionPicker() {
     );
     const items = data?.items ?? [];
 
+    // Mientras haya corridas abiertas (esperando/en vivo/procesando) se
+    // repregunta cada 10s — cubre refresh de página, uploads VOD en análisis
+    // y lives que cambian de estado sin recargar.
+    const hasOpenRuns = items.some((t) =>
+        ['scheduled', 'waiting', 'live', 'processing'].includes(t.status),
+    );
+    // reload cambia de identidad en cada render (fetcher inline) — ref para
+    // no resuscribir el intervalo en cada poll.
+    const reloadRef = useRef(reload);
+    reloadRef.current = reload;
+    useEffect(() => {
+        if (!hasOpenRuns) return;
+        const id = setInterval(() => void reloadRef.current(), POLL_INTERVAL_MS);
+        return () => clearInterval(id);
+    }, [hasOpenRuns]);
+
     if (loading) {
         return <LoadingState text="Cargando transmisiones…" />;
     }
