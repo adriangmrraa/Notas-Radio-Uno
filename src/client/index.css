@@ -821,7 +821,7 @@ input:-webkit-autofill {
   transition: all 0.3s cubic-bezier(0.25, 0.8, 0.25, 1);
 }
 
-.input-premium::placeholder { color: rgba(255, 255, 255, 0.2); }
+.input-premium::placeholder { color: rgba(255, 255, 255, 0.38); }
 
 .input-premium:focus {
   border-color: rgba(34, 211, 238, 0.4);

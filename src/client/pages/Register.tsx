@@ -40,7 +40,7 @@ export function Register() {
               <CheckCircle className="w-10 h-10 text-emerald-400" />
             </div>
             <h2 className="text-2xl font-bold mb-2">Cuenta creada</h2>
-            <p className="text-white/40 mb-8">
+            <p className="text-white/65 mb-8">
               {successMessage}
             </p>
             <button
@@ -85,7 +85,7 @@ export function Register() {
             <h2 className="text-xl font-semibold">Crear cuenta</h2>
             <Sparkles className="w-4 h-4 text-cyan-400" />
           </div>
-          <p className="text-white/35 text-sm mb-6">7 dias de prueba gratis, sin tarjeta</p>
+          <p className="text-white/75 text-sm mb-6">7 dias de prueba gratis, sin tarjeta</p>
 
           {error && (
             <div className="mb-5 p-3.5 rounded-xl bg-red-500/8 border border-red-500/15 text-red-400 text-sm flex items-center gap-2 animate-scale-in">
@@ -97,9 +97,9 @@ export function Register() {
           <form onSubmit={handleSubmit} className="space-y-4">
             {fields.map(({ key, label, icon: Icon, type, placeholder }) => (
               <div key={key}>
-                <label className="text-xs font-medium text-white/40 mb-2 block uppercase tracking-wider">{label}</label>
+                <label className="text-xs font-medium text-white/65 mb-2 block uppercase tracking-wider">{label}</label>
                 <div className="relative group">
-                  <Icon className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-white/20 group-focus-within:text-cyan-400 transition-colors duration-300" />
+                  <Icon className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-white/45 group-focus-within:text-cyan-400 transition-colors duration-300" />
                   <input
                     type={type}
                     value={formData[key]}
@@ -131,7 +131,7 @@ export function Register() {
           </form>
         </div>
 
-        <p className="text-center text-sm text-white/25 mt-8">
+        <p className="text-center text-sm text-white/55 mt-8">
           Ya tenes cuenta?{' '}
           <Link to="/login" className="text-cyan-400 hover:text-cyan-300 transition-colors duration-300 font-medium">
             Inicia sesion

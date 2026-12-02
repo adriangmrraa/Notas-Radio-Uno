@@ -39,7 +39,7 @@ export function Login() {
             <Newspaper className="w-8 h-8 text-cyan-400" />
           </div>
           <h1 className="text-3xl font-bold tracking-tight bg-gradient-to-r from-white to-white/60 bg-clip-text text-transparent">PeriodistApp</h1>
-          <p className="text-white/25 text-xs mt-1 tracking-wider uppercase">AI-Powered Newsroom</p>
+          <p className="text-white/55 text-xs mt-1 tracking-wider uppercase">AI-Powered Newsroom</p>
         </div>
 
         {/* Card */}
@@ -48,7 +48,7 @@ export function Login() {
           <div className="absolute top-0 left-0 right-0 h-[1px] bg-gradient-to-r from-transparent via-cyan-500/40 to-transparent" />
 
           <h2 className="text-xl font-semibold mb-1">Iniciar sesion</h2>
-          <p className="text-white/35 text-sm mb-6">Ingresa a tu plataforma de automatizacion periodistica</p>
+          <p className="text-white/75 text-sm mb-6">Ingresa a tu plataforma de automatizacion periodistica</p>
 
           {error && (
             <div className="mb-5 p-3.5 rounded-xl bg-red-500/8 border border-red-500/15 text-red-400 text-sm flex items-center gap-2 animate-scale-in">
@@ -59,9 +59,9 @@ export function Login() {
 
           <form onSubmit={handleSubmit} className="space-y-5">
             <div>
-              <label className="text-xs font-medium text-white/40 mb-2 block uppercase tracking-wider">Email</label>
+              <label className="text-xs font-medium text-white/65 mb-2 block uppercase tracking-wider">Email</label>
               <div className="relative group">
-                <Mail className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-white/20 group-focus-within:text-cyan-400 transition-colors duration-300" />
+                <Mail className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-white/45 group-focus-within:text-cyan-400 transition-colors duration-300" />
                 <input
                   type="email"
                   value={email}
@@ -74,9 +74,9 @@ export function Login() {
             </div>
 
             <div>
-              <label className="text-xs font-medium text-white/40 mb-2 block uppercase tracking-wider">Password</label>
+              <label className="text-xs font-medium text-white/65 mb-2 block uppercase tracking-wider">Password</label>
               <div className="relative group">
-                <Lock className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-white/20 group-focus-within:text-cyan-400 transition-colors duration-300" />
+                <Lock className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-white/45 group-focus-within:text-cyan-400 transition-colors duration-300" />
                 <input
                   type="password"
                   value={password}
@@ -90,7 +90,7 @@ export function Login() {
             </div>
 
             <div className="flex justify-end">
-              <Link to="/forgot-password" className="text-xs text-cyan-400/70 hover:text-cyan-300 transition-colors duration-300">
+              <Link to="/forgot-password" className="text-xs text-cyan-300 hover:text-cyan-300 transition-colors duration-300">
                 Olvidaste tu password?
               </Link>
             </div>
@@ -113,7 +113,7 @@ export function Login() {
           </form>
         </div>
 
-        <p className="text-center text-sm text-white/25 mt-8">
+        <p className="text-center text-sm text-white/55 mt-8">
           No tenes cuenta?{' '}
           <Link to="/register" className="text-cyan-400 hover:text-cyan-300 transition-colors duration-300 font-medium">
             Registrate gratis
