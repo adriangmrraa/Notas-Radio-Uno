@@ -3,9 +3,18 @@ import { Composition } from "remotion";
 import { QuoteClip } from "./compositions/QuoteClip";
 import { NewsClip } from "./compositions/NewsClip";
 import { MomentVideo, MOMENT_VIDEO_DEFAULT_PROPS, type MomentVideoProps } from "./compositions/MomentVideo";
+import { BroadcastClip, BROADCAST_CLIP_DEFAULT_PROPS, type BroadcastClipProps } from "./compositions/BroadcastClip";
+
+// Remotion 4.x tipa Composition como LooseComponentType<Record<string,unknown>>
+// — los componentes con props tipadas requieren este cast (patrón estándar).
+type AnyComponent = React.ComponentType<Record<string, unknown>>;
 
 const momentMetadata = ({ props }: { props: MomentVideoProps }) => ({
   durationInFrames: Math.max(60, Math.round((props.durationInSeconds || 15) * 30)),
+});
+
+const broadcastMetadata = ({ props }: { props: BroadcastClipProps }) => ({
+  durationInFrames: Math.max(60, Math.round((props.durationInSeconds || 30) * 30)),
 });
 
 export const RemotionRoot: React.FC = () => {
@@ -13,27 +22,47 @@ export const RemotionRoot: React.FC = () => {
     <>
       <Composition
         id="MomentVideoV"
-        component={MomentVideo}
+        component={MomentVideo as unknown as AnyComponent}
         durationInFrames={450}
         fps={30}
         width={1080}
         height={1920}
         defaultProps={MOMENT_VIDEO_DEFAULT_PROPS}
-        calculateMetadata={momentMetadata}
+        calculateMetadata={momentMetadata as never}
       />
       <Composition
         id="MomentVideoH"
-        component={MomentVideo}
+        component={MomentVideo as unknown as AnyComponent}
         durationInFrames={450}
         fps={30}
         width={1920}
         height={1080}
         defaultProps={MOMENT_VIDEO_DEFAULT_PROPS}
-        calculateMetadata={momentMetadata}
+        calculateMetadata={momentMetadata as never}
+      />
+      <Composition
+        id="BroadcastClipV"
+        component={BroadcastClip as unknown as AnyComponent}
+        durationInFrames={900}
+        fps={30}
+        width={1080}
+        height={1920}
+        defaultProps={BROADCAST_CLIP_DEFAULT_PROPS}
+        calculateMetadata={broadcastMetadata as never}
+      />
+      <Composition
+        id="BroadcastClipH"
+        component={BroadcastClip as unknown as AnyComponent}
+        durationInFrames={900}
+        fps={30}
+        width={1920}
+        height={1080}
+        defaultProps={BROADCAST_CLIP_DEFAULT_PROPS}
+        calculateMetadata={broadcastMetadata as never}
       />
       <Composition
         id="QuoteClip"
-        component={QuoteClip}
+        component={QuoteClip as unknown as AnyComponent}
         durationInFrames={300}
         fps={30}
         width={1080}
@@ -49,7 +78,7 @@ export const RemotionRoot: React.FC = () => {
       />
       <Composition
         id="NewsClip"
-        component={NewsClip}
+        component={NewsClip as unknown as AnyComponent}
         durationInFrames={300}
         fps={30}
         width={1080}

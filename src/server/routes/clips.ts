@@ -35,6 +35,7 @@ import {
   videoMotionService,
   type MotionFormat,
 } from '../services/videoMotionService.js';
+import type { BroadcastStyle } from '../services/clipBroadcastService.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
@@ -67,6 +68,7 @@ export const clipsRouteDeps: {
     tenantId: string;
     clipId: string;
     format?: MotionFormat;
+    style?: BroadcastStyle;
   }) => Promise<ClipRenderJob>;
 } = {};
 
@@ -185,14 +187,22 @@ export function registerClipRoutes(app: Express): void {
   // ──────────────────────────────────────────────────────────────────────────
   // POST /api/clips/:id/motion-video — Encolar video motion-only (kind 'motion')
   //
-  // Body opcional {format: 'vertical'|'horizontal'} (default vertical).
+  // Body opcional {format: 'vertical'|'horizontal', style: 'dante'|'pulse'}
+  // (defaults vertical + BROADCAST_STYLE|'dante').
   // 202 con el job — el worker lo renderiza con Remotion y guarda el path en
   // clip.metadata.motionVideo.
   // ──────────────────────────────────────────────────────────────────────────
   app.post('/api/clips/:id/motion-video', requireAuth, async (req: Request, res: Response): Promise<void> => {
     const tenantId = req.auth!.tenantId;
     const { id } = req.params;
-    const format = (req.body as { format?: string } | undefined)?.format;
+    const body = req.body as
+      | { format?: string; style?: string }
+      | undefined;
+    const format = body?.format;
+    const style =
+      body?.style === 'pulse' || body?.style === 'dante'
+        ? (body.style as BroadcastStyle)
+        : undefined;
 
     try {
       const clip = await getClipById(id, tenantId);
@@ -201,12 +211,17 @@ export function registerClipRoutes(app: Express): void {
         return;
       }
       const enqueue = clipsRouteDeps.enqueueMotionVideo ??
-        ((input: { tenantId: string; clipId: string; format?: MotionFormat }) =>
-          videoMotionService.enqueueMotionVideo(input));
+        ((input: {
+          tenantId: string;
+          clipId: string;
+          format?: MotionFormat;
+          style?: BroadcastStyle;
+        }) => videoMotionService.enqueueMotionVideo(input));
       const job = await enqueue({
         tenantId,
         clipId: id,
         format: format === 'horizontal' ? 'horizontal' : 'vertical',
+        style,
       });
       res.status(202).json({ jobId: job.id, status: job.status });
     } catch (err) {

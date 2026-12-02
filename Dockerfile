@@ -88,6 +88,7 @@ WORKDIR /app/remotion
 RUN npm ci --omit=dev
 WORKDIR /app
 COPY remotion/src remotion/src
+COPY remotion/public remotion/public
 COPY remotion/tsconfig.json remotion/
 RUN cd remotion && npx remotion browser ensure
 

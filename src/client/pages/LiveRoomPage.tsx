@@ -436,12 +436,12 @@ function LiveRoom({ transmissionId }: { transmissionId: string }) {
 
     const [genBusy, setGenBusy] = useState(false);
 
-    const doGenerateClips = async () => {
+    const doGenerateClips = async (momentIds?: string[]) => {
         setGenBusy(true);
         try {
             const res = await fetchApi<{ enqueued: number; skipped: number }>(
                 `/transmissions/${transmissionId}/generate-clips`,
-                { method: 'POST', body: {} },
+                { method: 'POST', body: momentIds ? { momentIds } : {} },
             );
             toast({
                 title:
@@ -692,6 +692,9 @@ function LiveRoom({ transmissionId }: { transmissionId: string }) {
                         moments={room.moments}
                         clips={room.clips}
                         people={room.people}
+                        canGenerate={canGenClips}
+                        generating={genBusy}
+                        onGenerate={(ids) => void doGenerateClips(ids)}
                     />
                 </div>
             </div>

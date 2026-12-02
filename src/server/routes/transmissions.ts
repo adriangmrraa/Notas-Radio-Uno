@@ -131,6 +131,8 @@ export const transmissionsRouteDeps: {
     generateClips?: (input: {
         tenantId: string;
         transmissionId: string;
+        momentIds?: string[];
+        maxClips?: number;
     }) => Promise<{ enqueued: number; skipped: number; momentIds: string[] }>;
 } = { vodUpload: {}, startLive: {}, article: {} };
 
@@ -1081,11 +1083,38 @@ transmissionsRouter.post(
                 res.status(404).json({ error: "Transmisión no encontrada" });
                 return;
             }
+            // Selección opcional: {momentIds:[...]} genera sólo esos
+            // momentos (manual desde la sala); sin body = top-N automático.
+            const body = (req.body ?? {}) as {
+                momentIds?: unknown;
+                maxClips?: unknown;
+            };
+            const momentIds = Array.isArray(body.momentIds)
+                ? body.momentIds.filter(
+                      (x): x is string => typeof x === 'string' && UUID_RE.test(x),
+                  )
+                : undefined;
+            const maxClips =
+                typeof body.maxClips === 'number' &&
+                Number.isInteger(body.maxClips) &&
+                body.maxClips > 0 &&
+                body.maxClips <= 50
+                    ? body.maxClips
+                    : undefined;
             const gen =
                 transmissionsRouteDeps.generateClips ??
-                ((input: { tenantId: string; transmissionId: string }) =>
-                    clipGenerationService.generateClipsFromMoments(input));
-            const result = await gen({ tenantId, transmissionId });
+                ((input: {
+                    tenantId: string;
+                    transmissionId: string;
+                    momentIds?: string[];
+                    maxClips?: number;
+                }) => clipGenerationService.generateClipsFromMoments(input));
+            const result = await gen({
+                tenantId,
+                transmissionId,
+                momentIds,
+                maxClips,
+            });
             res.json(result);
         } catch (error) {
             console.error("[Transmissions] Error en generate-clips:", error);

@@ -14,3 +14,8 @@ Notas-Radio-Uno/
 next-env.d.ts
 
 /src/generated/prisma
+
+# Remotion broadcast: SFX van commiteados; runtime/ son assets generados por render
+!remotion/public/sfx/*.mp3
+remotion/public/runtime/
+remotion/smoke-props.json

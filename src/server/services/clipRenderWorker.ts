@@ -458,10 +458,15 @@ export function createClipRenderWorker(
               ? payloadClipId
               : (job.clipId ?? '');
           const payloadFormat = (job.payload as { format?: unknown }).format;
+          const payloadStyle = (job.payload as { style?: unknown }).style;
           const result = await resolved.motionRender({
             tenantId: job.tenantId,
             clipId: motionClipId,
             format: payloadFormat === 'horizontal' ? 'horizontal' : 'vertical',
+            style:
+              payloadStyle === 'pulse' || payloadStyle === 'dante'
+                ? payloadStyle
+                : undefined,
           });
           await store.markDone(job.id, { clipId: result.clipId });
           emitToTenant(io, job.tenantId, 'clip:render:done', {

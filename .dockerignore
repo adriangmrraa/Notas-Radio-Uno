@@ -14,3 +14,4 @@ data
 *.log
 .DS_Store
 Thumbs.db
+remotion/public/runtime/

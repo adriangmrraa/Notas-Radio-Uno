@@ -36,6 +36,10 @@ import {
   clipRenderQueueService,
   type ClipRenderJob,
 } from './clipRenderQueueService.js';
+import {
+  clipBroadcastService,
+  type BroadcastStyle,
+} from './clipBroadcastService.js';
 
 const execAsync = promisify(exec);
 
@@ -49,6 +53,10 @@ export type MotionFormat = 'vertical' | 'horizontal';
 export const MOTION_FORMATS: Record<MotionFormat, string> = {
   vertical: 'MomentVideoV',
   horizontal: 'MomentVideoH',
+};
+export const BROADCAST_FORMATS: Record<MotionFormat, string> = {
+  vertical: 'BroadcastClipV',
+  horizontal: 'BroadcastClipH',
 };
 
 const RENDER_TIMEOUT_MS = 360_000;
@@ -77,6 +85,8 @@ export interface RenderMotionVideoInput {
   tenantId: string;
   clipId: string;
   format?: MotionFormat;
+  /** Estilo broadcast ('dante'|'pulse'); default env BROADCAST_STYLE|'dante'. */
+  style?: BroadcastStyle;
 }
 
 export interface RenderMotionVideoResult {
@@ -149,6 +159,48 @@ export async function renderMotionVideo(
   if (!clip) throw new Error(`clip ${input.clipId} no encontrado para el tenant`);
 
   const meta = (clip.metadata ?? {}) as Record<string, unknown>;
+
+  // Broadcast premium (footage + karaoke + SFX, estilo "Dante Clip"):
+  // si el clip tiene ventana + transcript + footage, ESTE es el video
+  // editado final. Si falta algo o el render falla → fallback al
+  // motion-only de texto (comportamiento anterior).
+  try {
+    const b = await clipBroadcastService.renderBroadcastClip({
+      tenantId: input.tenantId,
+      clipId: input.clipId,
+      format,
+      style: input.style,
+    });
+    if (b) {
+      const nextMeta = {
+        ...meta,
+        motionVideo: {
+          path: b.videoPath,
+          format: b.format,
+          compositionId: b.compositionId,
+          style: b.style,
+          kind: 'broadcast',
+          renderedAt: new Date().toISOString(),
+        },
+      };
+      await db
+        .update(clips)
+        .set({ metadata: nextMeta })
+        .where(and(eq(clips.id, clip.id), eq(clips.tenantId, input.tenantId)));
+      return {
+        clipId: clip.id,
+        videoPath: b.videoPath,
+        format: b.format,
+        compositionId: b.compositionId,
+      };
+    }
+  } catch (err) {
+    console.warn(
+      `[videoMotion] broadcast falló para clip ${input.clipId}, fallback motion-only:`,
+      err,
+    );
+  }
+
   const window = (meta.window ?? {}) as { startMs?: number; endMs?: number };
   const transmissionId =
     typeof meta.transmissionId === 'string' ? meta.transmissionId : null;
@@ -233,6 +285,8 @@ export async function renderMotionVideo(
       path: outputPath,
       format,
       compositionId,
+      style: 'text',
+      kind: 'motion',
       renderedAt: new Date().toISOString(),
     },
   };
@@ -254,12 +308,17 @@ export async function enqueueMotionVideo(input: {
   tenantId: string;
   clipId: string;
   format?: MotionFormat;
+  style?: BroadcastStyle;
 }): Promise<ClipRenderJob> {
   return clipRenderQueueService.enqueue({
     tenantId: input.tenantId,
     clipId: input.clipId,
     kind: 'motion',
-    payload: { clipId: input.clipId, format: input.format ?? 'vertical' },
+    payload: {
+      clipId: input.clipId,
+      format: input.format ?? 'vertical',
+      ...(input.style ? { style: input.style } : {}),
+    },
   });
 }
 

@@ -19,7 +19,7 @@
  *   CLIP_GEN_DISABLED=1   — apaga la generación automática
  */
 
-import { and, desc, eq, gte, isNull } from 'drizzle-orm';
+import { and, desc, eq, gte, inArray, isNull } from 'drizzle-orm';
 
 import { db, type Database } from '../db/index.js';
 import { transmissions } from '../db/schema/transmissions.js';
@@ -53,6 +53,7 @@ export interface ClipGenDeps {
     transmissionId: string;
     minScore: number;
     limit: number;
+    momentIds?: string[];
   }) => Promise<ClipGenMoment[]>;
   getConfig?: (tenantId: string, transmissionId: string) => Promise<Record<string, unknown>>;
   setAutoClips?: (
@@ -93,6 +94,7 @@ async function drizzleListMoments(
     transmissionId: string;
     minScore: number;
     limit: number;
+    momentIds?: string[];
   },
 ): Promise<ClipGenMoment[]> {
   const rows = await executor
@@ -110,13 +112,17 @@ async function drizzleListMoments(
         eq(transmissionMoments.transmissionId, input.transmissionId),
         eq(transmissionMoments.kind, 'detected'),
         isNull(transmissionMoments.clipId),
-        gte(transmissionMoments.score, input.minScore),
+        // Selección manual: el usuario eligió momentos puntuales — el
+        // minScore no aplica (pidió "este aunque tenga score bajo").
+        input.momentIds?.length
+          ? inArray(transmissionMoments.id, input.momentIds)
+          : gte(transmissionMoments.score, input.minScore),
       ),
     )
     .orderBy(desc(transmissionMoments.score))
     // De más: los ya encolados (autoClips.momentIds) se filtran después —
     // si el top-N estuviera todo procesado, igual hay candidatos detrás.
-    .limit(input.limit * 4);
+    .limit(input.momentIds?.length ?? input.limit * 4);
   return rows;
 }
 
@@ -167,7 +173,14 @@ async function drizzleSetAutoClips(
  * Devuelve cuántos se encolaron y cuántos se saltearon (ya estaban).
  */
 export async function generateClipsFromMoments(
-  input: { tenantId: string; transmissionId: string },
+  input: {
+    tenantId: string;
+    transmissionId: string;
+    /** Selección manual de momentos (vacío/undefined = top-N automático). */
+    momentIds?: string[];
+    /** Tope alternativo (default CLIP_GEN_MAX / 5). */
+    maxClips?: number;
+  },
   deps: ClipGenDeps = {},
 ): Promise<ClipGenResult> {
   if (deps.disabled ?? envFlag('CLIP_GEN_DISABLED')) {
@@ -176,7 +189,8 @@ export async function generateClipsFromMoments(
 
   const executor = deps.executor ?? db;
   const minScore = deps.minScore ?? envFloat('CLIP_GEN_MIN_SCORE', DEFAULT_MIN_SCORE);
-  const maxClips = deps.maxClips ?? envInt('CLIP_GEN_MAX', DEFAULT_MAX_CLIPS);
+  const maxClips =
+    input.maxClips ?? deps.maxClips ?? envInt('CLIP_GEN_MAX', DEFAULT_MAX_CLIPS);
   const listMoments =
     deps.listMoments ??
     ((v: Parameters<NonNullable<ClipGenDeps['listMoments']>>[0]) =>
@@ -210,6 +224,7 @@ export async function generateClipsFromMoments(
     transmissionId: input.transmissionId,
     minScore,
     limit: maxClips,
+    momentIds: input.momentIds,
   });
 
   const fresh = candidates.filter((m) => !doneIds.has(m.id));
