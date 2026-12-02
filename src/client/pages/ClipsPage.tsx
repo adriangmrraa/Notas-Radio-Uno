@@ -19,6 +19,7 @@ import {
   CheckCircle2,
   Sparkles,
   Volume2,
+  Trash2,
 } from 'lucide-react';
 import { useApi } from '../hooks/useApi';
 import { useAsyncData } from '../hooks/useAsyncData';
@@ -372,54 +373,72 @@ function ClipCard({ clip, onPreview, onApprove, onReject, onDelete, loading }: C
 
         <p className="text-white/25 text-xs">{timeAgo(clip.createdAt)}</p>
 
-        {/* Actions */}
-        <div className="flex gap-1.5">
-          <button
-            onClick={() => onPreview(clip)}
-            className="flex-1 flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl text-xs font-medium text-white/60 border border-white/10 hover:bg-white/5 hover:text-white transition-all"
-          >
-            <Eye className="w-3.5 h-3.5" />
-            Ver
-          </button>
-
-          {clip.videoPath && (
-            <a
-              href={`/api/clips/${clip.id}/video`}
-              download={`clip_${clip.id}.mp4`}
-              className="flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl text-xs font-medium text-sky-400 border border-sky-500/20 hover:bg-sky-500/10 transition-all"
-              onClick={e => e.stopPropagation()}
+        {/* Actions — fila 1 siempre entra: Ver (flex) + iconos compactos.
+            Fila 2 (solo pending_review): Rechazar/Aprobar con label. */}
+        <div className="flex flex-col gap-1.5">
+          <div className="flex gap-1.5">
+            <button
+              onClick={() => onPreview(clip)}
+              className="flex-1 flex items-center justify-center gap-1.5 py-2 px-2 rounded-xl text-xs font-medium text-white/60 border border-white/10 hover:bg-white/5 hover:text-white transition-all min-w-0"
             >
-              <Download className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Descargar</span>
-            </a>
-          )}
+              <Eye className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate">Ver</span>
+            </button>
+
+            {clip.videoPath && (
+              <a
+                href={`/api/clips/${clip.id}/video`}
+                download={`clip_${clip.id}.mp4`}
+                title="Descargar"
+                className="flex items-center justify-center py-2 px-2.5 rounded-xl text-xs font-medium text-sky-400 border border-sky-500/20 hover:bg-sky-500/10 transition-all shrink-0"
+                onClick={e => e.stopPropagation()}
+              >
+                <Download className="w-3.5 h-3.5" />
+              </a>
+            )}
+
+            {clip.metadata?.motionVideo?.path && (
+              <a
+                href={`/api/clips/${clip.id}/motion-video`}
+                download={`premium_${clip.id}.mp4`}
+                title="Descargar video premium"
+                className="flex items-center justify-center py-2 px-2.5 rounded-xl text-xs font-medium text-amber-400 border border-amber-500/20 hover:bg-amber-500/10 transition-all shrink-0"
+                onClick={e => e.stopPropagation()}
+              >
+                <Sparkles className="w-3.5 h-3.5" />
+              </a>
+            )}
+
+            <button
+              onClick={() => onDelete(clip.id)}
+              disabled={loading}
+              title="Eliminar"
+              className="flex items-center justify-center py-2 px-2.5 rounded-xl text-xs font-medium text-white/20 border border-white/5 hover:bg-red-500/10 hover:text-red-400 hover:border-red-500/20 transition-all disabled:opacity-50 shrink-0"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+            </button>
+          </div>
 
           {clip.status === 'pending_review' && (
-            <>
+            <div className="flex gap-1.5">
               <button
                 onClick={() => onReject(clip.id)}
                 disabled={loading}
-                className="flex items-center justify-center gap-1 py-2 px-2.5 rounded-xl text-xs font-medium text-red-400 border border-red-500/20 hover:bg-red-500/10 transition-all disabled:opacity-50"
+                className="flex-1 flex items-center justify-center gap-1.5 py-2 px-2 rounded-xl text-xs font-medium text-red-400 border border-red-500/20 hover:bg-red-500/10 transition-all disabled:opacity-50 min-w-0"
               >
-                <X className="w-3.5 h-3.5" />
+                <X className="w-3.5 h-3.5 shrink-0" />
+                <span className="truncate">Rechazar</span>
               </button>
               <button
                 onClick={() => onApprove(clip.id)}
                 disabled={loading}
-                className="flex items-center justify-center gap-1 py-2 px-2.5 rounded-xl text-xs font-medium text-emerald-400 border border-emerald-500/20 hover:bg-emerald-500/10 transition-all disabled:opacity-50"
+                className="flex-1 flex items-center justify-center gap-1.5 py-2 px-2 rounded-xl text-xs font-medium text-emerald-400 border border-emerald-500/20 hover:bg-emerald-500/10 transition-all disabled:opacity-50 min-w-0"
               >
-                <Check className="w-3.5 h-3.5" />
+                <Check className="w-3.5 h-3.5 shrink-0" />
+                <span className="truncate">Aprobar</span>
               </button>
-            </>
+            </div>
           )}
-
-          <button
-            onClick={() => onDelete(clip.id)}
-            disabled={loading}
-            className="flex items-center justify-center gap-1 py-2 px-2.5 rounded-xl text-xs font-medium text-white/20 border border-white/5 hover:bg-red-500/10 hover:text-red-400 hover:border-red-500/20 transition-all disabled:opacity-50"
-          >
-            <X className="w-3.5 h-3.5" />
-          </button>
         </div>
       </div>
     </div>
