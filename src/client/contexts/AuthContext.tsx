@@ -93,7 +93,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return result;
   };
 
-  const logout = () => {
+  const logout = async () => {
+    // La cookie `token` es httpOnly: NO se puede borrar desde JS
+    // (document.cookie no la ve). Hay que pedirle al server que la expire —
+    // si el request falla (offline, servidor caído) igual limpiamos el
+    // estado local y redirigimos; la cookie quedará hasta su expiración.
+    try {
+      await fetchApi('/auth/logout', { method: 'POST', skipRedirect: true });
+    } catch {
+      /* servidor inalcanzable: cleanup local igual */
+    }
     document.cookie = 'token=; Max-Age=0; path=/';
     localStorage.removeItem('accessToken');
     setUser(null);

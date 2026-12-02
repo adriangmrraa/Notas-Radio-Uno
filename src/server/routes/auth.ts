@@ -85,6 +85,23 @@ router.post('/login', authLimiter, async (req: Request, res: Response) => {
     }
 });
 
+// POST /api/auth/logout — borra la cookie httpOnly `token`.
+//
+// SIN requireAuth a propósito: tiene que funcionar aunque el JWT ya esté
+// vencido o la cookie sea inválida — el objetivo es justamente eliminarla.
+// Las opciones de clearCookie replican las del set en /login y
+// /switch-tenant (path '/' es lo único que afecta al match; secure/sameSite
+// se repiten por consistencia).
+router.post('/logout', (_req: Request, res: Response) => {
+    res.clearCookie('token', {
+        httpOnly: true,
+        secure: process.env.NODE_ENV === 'production',
+        sameSite: process.env.NODE_ENV === 'production' ? 'none' : 'lax',
+        path: '/',
+    });
+    res.json({ ok: true });
+});
+
 // GET /api/auth/verify-email?token=xxx
 router.get('/verify-email', tokenLimiter, async (req: Request, res: Response) => {
     try {
