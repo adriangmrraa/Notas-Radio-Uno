@@ -276,6 +276,16 @@ describe('decideLayout', () => {
     );
     expect(layout.kind).toBe('single');
   });
+
+  it('allowSplit=false (fuente vertical) → single aunque haya 2 clusters', () => {
+    // Repro del bug del reel vertical: 2 clusters estables pero el crop
+    // 9:8 no entra en el ancho → el vstack duplicaba el video.
+    const samples = Array.from({ length: 10 }, () =>
+      sample(0.36, [0.36, 0.87]),
+    );
+    const layout = decideLayout(samples, { allowSplit: false });
+    expect(layout.kind).toBe('single');
+  });
 });
 
 // ─── Geometría de crop + args (puros) ──────────────────────────────────────

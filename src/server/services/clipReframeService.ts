@@ -419,16 +419,22 @@ export function clusterFacePositions(samples: FrameSample[]): FaceCluster[] {
  *   - `center`: 0 frames con cara → crop centrado estándar.
  *   - `split`: ≥2 clusters con support ≥ `SPLIT_MIN_SUPPORT` separados
  *     > `SPLIT_MIN_SEPARATION` → los dos más soportados, ordenados izq/der.
+ *     Solo si `allowSplit` (default true): en fuentes verticales el crop
+ *     9:8 supera el ancho del frame → ambos crops salen idénticos y el
+ *     vstack duplica el video (bug visto con reels verticales).
  *   - `single`: resto → centro = MEDIANA de los centerX dominantes.
  */
-export function decideLayout(samples: FrameSample[]): ReframeLayout {
+export function decideLayout(
+  samples: FrameSample[],
+  opts?: { allowSplit?: boolean },
+): ReframeLayout {
   const faceFrames = samples.filter((s) => s.faceCount > 0);
   if (faceFrames.length === 0) return { kind: 'center' };
 
   const stable = clusterFacePositions(samples).filter(
     (c) => c.support >= SPLIT_MIN_SUPPORT,
   );
-  if (stable.length >= 2) {
+  if (opts?.allowSplit !== false && stable.length >= 2) {
     const [a, b] = [stable[0], stable[1]].sort(
       (p, q) => p.centerX - q.centerX,
     );
@@ -682,12 +688,16 @@ export function createClipReframeService(
         });
       }
 
-      // 6. Layout + geometría.
-      const layout = decideLayout(samples);
-      await fs.mkdir(outputDir, { recursive: true });
-      const outputPath = path.join(outputDir, `${clipId}_916.mp4`);
+      // 6. Layout + geometría. Split solo si el crop 9:8 entra en el
+      //    ancho: en verticales `ih*9/8 > iw` ⇒ cropWindowFor devuelve
+      //    el frame completo y el vstack duplica el video.
       const iw = dims.width;
       const ih = dims.height;
+      const layout = decideLayout(samples, {
+        allowSplit: ih * (9 / 8) < iw,
+      });
+      await fs.mkdir(outputDir, { recursive: true });
+      const outputPath = path.join(outputDir, `${clipId}_916.mp4`);
 
       // 7. Render — UNA invocación ffmpeg (audio se copia).
       if (layout.kind === 'split') {
