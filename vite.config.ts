@@ -6,6 +6,12 @@ export default defineConfig({
   plugins: [react()],
   test: {
     exclude: [...configDefaults.exclude, "**/.worktrees/**"],
+    environmentOptions: {
+      jsdom: {
+        url: "http://localhost:3000",
+      },
+    },
+    setupFiles: ["./tests/setup.ts"],
   },
   root: ".",
   build: {
