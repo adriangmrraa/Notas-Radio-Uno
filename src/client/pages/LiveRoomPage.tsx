@@ -556,7 +556,7 @@ function LiveRoom({ transmissionId }: { transmissionId: string }) {
                             className="btn-primary min-h-11 inline-flex items-center gap-2"
                             disabled={genBusy}
                             title="Genera clips verticales desde los momentos detectados por el análisis"
-                            onClick={doGenerateClips}
+                            onClick={() => void doGenerateClips()}
                         >
                             {genBusy ? (
                                 <Loader2 className="w-4 h-4 animate-spin" />
