@@ -4,6 +4,7 @@ import { QuoteClip } from "./compositions/QuoteClip";
 import { NewsClip } from "./compositions/NewsClip";
 import { MomentVideo, MOMENT_VIDEO_DEFAULT_PROPS, type MomentVideoProps } from "./compositions/MomentVideo";
 import { BroadcastClip, BROADCAST_CLIP_DEFAULT_PROPS, type BroadcastClipProps } from "./compositions/BroadcastClip";
+import { LiveClipOverlay } from "./compositions/LiveClipOverlay";
 
 // Remotion 4.x tipa Composition como LooseComponentType<Record<string,unknown>>
 // — los componentes con props tipadas requieren este cast (patrón estándar).
@@ -20,6 +21,24 @@ const broadcastMetadata = ({ props }: { props: BroadcastClipProps }) => ({
 export const RemotionRoot: React.FC = () => {
   return (
     <>
+      {/* Overlay transparente para clips del crudo (T-31, D6).
+          90s max a 30fps — el clipCutter renderiza --frames=0-N según la
+          duración real del clip. */}
+      <Composition
+        id="LiveClipOverlay"
+        component={LiveClipOverlay as unknown as React.ComponentType<Record<string, unknown>>}
+        durationInFrames={2700}
+        fps={30}
+        width={1080}
+        height={1920}
+        defaultProps={{
+          programName: "Noticias en Vivo",
+          platformName: "PeriodistApp",
+          personName: "Juan Pérez",
+          personRole: "Conductor",
+          durationInSeconds: 30,
+        }}
+      />
       <Composition
         id="MomentVideoV"
         component={MomentVideo as unknown as AnyComponent}
