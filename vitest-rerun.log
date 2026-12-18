@@ -1,0 +1,77 @@
+npm notice run periodistapp@1.0.0 npx
+npm notice run vitest run tests/layout-drawer.test.tsx tests/transmissionService.test.ts
+
+[1m[46m RUN [49m[22m [36mv3.2.4 [39m[90mC:/Users/Asus/orca/workspaces/periodistapp/pc02-integ-20261201[39m
+
+(node:49624) [DEP0205] DeprecationWarning: `module.register()` is deprecated. Use `module.registerHooks()` instead.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+(node:57608) ExperimentalWarning: localStorage is not available because --localstorage-file was not provided.
+(Use `node --trace-warnings ...` to show where the warning was created)
+ [31m❯[39m tests/layout-drawer.test.tsx [2m([22m[2m7 tests[22m[2m | [22m[31m7 failed[39m[2m)[22m[33m 743[2mms[22m[39m
+[31m   [31m×[31m Layout — drawer de navegación (<lg)[2m > [22mel sidebar arranca cerrado (fuera de pantalla)[39m[32m 205[2mms[22m[39m
+[31m     → Cannot read properties of undefined (reading 'getItem')[39m
+[31m   [31m×[31m Layout — drawer de navegación (<lg)[2m > [22mel breakpoint del drawer es lg: el sidebar vuelve al flujo en lg, no en md[39m[32m 123[2mms[22m[39m
+[31m     → Cannot read properties of undefined (reading 'getItem')[39m
+[31m   [31m×[31m Layout — drawer de navegación (<lg)[2m > [22mhamburger abre el drawer y muestra el backdrop[39m[32m 110[2mms[22m[39m
+[31m     → Cannot read properties of undefined (reading 'getItem')[39m
+[31m   [31m×[31m Layout — drawer de navegación (<lg)[2m > [22mclick en el backdrop cierra el drawer[39m[32m 81[2mms[22m[39m
+[31m     → Cannot read properties of undefined (reading 'getItem')[39m
+[31m   [31m×[31m Layout — drawer de navegación (<lg)[2m > [22mEscape cierra el drawer[39m[32m 109[2mms[22m[39m
+[31m     → Cannot read properties of undefined (reading 'getItem')[39m
+[31m   [31m×[31m Layout — drawer de navegación (<lg)[2m > [22mel botón de cierre interno cierra el drawer y tiene target ≥44px[39m[32m 65[2mms[22m[39m
+[31m     → Cannot read properties of undefined (reading 'getItem')[39m
+[31m   [31m×[31m Layout — drawer de navegación (<lg)[2m > [22mel hamburger mide ≥44px (w-11 h-11)[39m[32m 46[2mms[22m[39m
+[31m     → Cannot read properties of undefined (reading 'getItem')[39m
+
+[31m⎯⎯⎯⎯⎯⎯[39m[1m[41m Failed Suites 1 [49m[22m[31m⎯⎯⎯⎯⎯⎯⎯[39m
+
+[41m[1m FAIL [22m[49m tests/transmissionService.test.ts[2m [ tests/transmissionService.test.ts ][22m
+[31m[1mError[22m: Cannot find package '@electric-sql/pglite' imported from 'C:/Users/Asus/orca/workspaces/periodistapp/pc02-integ-20261201/tests/transmissionService.test.ts'[39m
+[36m [2m❯[22m tests/transmissionService.test.ts:[2m23:1[22m[39m
+    [90m 21| [39m */[39m
+    [90m 22| [39m[35mimport[39m { describe[33m,[39m expect[33m,[39m it[33m,[39m vi } [35mfrom[39m [32m'vitest'[39m[33m;[39m
+    [90m 23| [39m[35mimport[39m { [33mPGlite[39m } [35mfrom[39m [32m'@electric-sql/pglite'[39m[33m;[39m
+    [90m   | [39m[31m^[39m
+    [90m 24| [39m[35mimport[39m { drizzle } [35mfrom[39m [32m'drizzle-orm/pglite'[39m[33m;[39m
+    [90m 25| [39m[35mimport[39m { eq [35mas[39m pg_eq } [35mfrom[39m [32m'drizzle-orm'[39m[33m;[39m
+
+[31m[1mCaused by: Error[22m: Failed to load url @electric-sql/pglite (resolved id: @electric-sql/pglite) in C:/Users/Asus/orca/workspaces/periodistapp/pc02-integ-20261201/tests/transmissionService.test.ts. Does the file exist?[39m
+[90m [2m❯[22m loadAndTransform node_modules/vite/dist/node/chunks/dep-D4NMHUTW.js:[2m35729:17[22m[39m
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/8]⎯[22m[39m
+
+
+[31m⎯⎯⎯⎯⎯⎯⎯[39m[1m[41m Failed Tests 7 [49m[22m[31m⎯⎯⎯⎯⎯⎯⎯[39m
+
+[41m[1m FAIL [22m[49m tests/layout-drawer.test.tsx[2m > [22mLayout — drawer de navegación (<lg)[2m > [22mel sidebar arranca cerrado (fuera de pantalla)
+[41m[1m FAIL [22m[49m tests/layout-drawer.test.tsx[2m > [22mLayout — drawer de navegación (<lg)[2m > [22mel breakpoint del drawer es lg: el sidebar vuelve al flujo en lg, no en md
+[41m[1m FAIL [22m[49m tests/layout-drawer.test.tsx[2m > [22mLayout — drawer de navegación (<lg)[2m > [22mhamburger abre el drawer y muestra el backdrop
+[41m[1m FAIL [22m[49m tests/layout-drawer.test.tsx[2m > [22mLayout — drawer de navegación (<lg)[2m > [22mclick en el backdrop cierra el drawer
+[41m[1m FAIL [22m[49m tests/layout-drawer.test.tsx[2m > [22mLayout — drawer de navegación (<lg)[2m > [22mEscape cierra el drawer
+[41m[1m FAIL [22m[49m tests/layout-drawer.test.tsx[2m > [22mLayout — drawer de navegación (<lg)[2m > [22mel botón de cierre interno cierra el drawer y tiene target ≥44px
+[41m[1m FAIL [22m[49m tests/layout-drawer.test.tsx[2m > [22mLayout — drawer de navegación (<lg)[2m > [22mel hamburger mide ≥44px (w-11 h-11)
+[31m[1mTypeError[22m: Cannot read properties of undefined (reading 'getItem')[39m
+[36m [2m❯[22m src/client/components/Layout.tsx:[2m53:45[22m[39m
+    [90m 51| [39m
+    [90m 52| [39m  [34museEffect[39m(() [33m=>[39m {
+    [90m 53| [39m    const storedTheme = window.localStorage.getItem('periodistapp-them…
+    [90m   | [39m                                            [31m^[39m
+    [90m 54| [39m    const prefersDark = window.matchMedia('(prefers-color-scheme: dark…
+    [90m 55| [39m    const nextIsDark = storedTheme ? storedTheme === 'dark' : prefersD…
+[90m [2m❯[22m Object.react_stack_bottom_frame node_modules/react-dom/cjs/react-dom-client.development.js:[2m25989:20[22m[39m
+[90m [2m❯[22m runWithFiberInDEV node_modules/react-dom/cjs/react-dom-client.development.js:[2m874:13[22m[39m
+[90m [2m❯[22m commitHookEffectListMount node_modules/react-dom/cjs/react-dom-client.development.js:[2m13249:29[22m[39m
+[90m [2m❯[22m commitHookPassiveMountEffects node_modules/react-dom/cjs/react-dom-client.development.js:[2m13336:11[22m[39m
+[90m [2m❯[22m commitPassiveMountOnFiber node_modules/react-dom/cjs/react-dom-client.development.js:[2m15484:13[22m[39m
+[90m [2m❯[22m recursivelyTraversePassiveMountEffects node_modules/react-dom/cjs/react-dom-client.development.js:[2m15439:11[22m[39m
+[90m [2m❯[22m commitPassiveMountOnFiber node_modules/react-dom/cjs/react-dom-client.development.js:[2m15718:11[22m[39m
+[90m [2m❯[22m recursivelyTraversePassiveMountEffects node_modules/react-dom/cjs/react-dom-client.development.js:[2m15439:11[22m[39m
+[90m [2m❯[22m commitPassiveMountOnFiber node_modules/react-dom/cjs/react-dom-client.development.js:[2m15718:11[22m[39m
+
+[31m[2m⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/8]⎯[22m[39m
+
+
+[2m Test Files [22m [1m[31m2 failed[39m[22m[90m (2)[39m
+[2m      Tests [22m [1m[31m7 failed[39m[22m[90m (7)[39m
+[2m   Start at [22m 19:39:00
+[2m   Duration [22m 5.27s[2m (transform 664ms, setup 0ms, collect 1.14s, tests 743ms, environment 1.94s, prepare 555ms)[22m
